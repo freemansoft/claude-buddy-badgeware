@@ -1,56 +1,78 @@
 # The buddy character
 
-A small orange blob on the Tufty that shows what Claude is doing: one
-still picture per state. Anthropic's reference device shows an
-animated pet; this is the badge's own take on that. **The Badger has
+A small orange pixel-art blob on the Tufty that shows what Claude is
+doing: one still picture per state. Anthropic's reference device shows
+an animated pet; this is the badge's own take on that. **The Badger has
 no buddy** (see [Not on the Badger](#not-on-the-badger)).
 
 **Status:** the app shows the buddy on the Tufty's connected screens
 (see [In the app](#in-the-app)). It was checked on a Tufty 2350: the
 pictures with the gallery tool on 2026-11-23, the app on 2026-11-24
-(see [Results](#results)).
+(see [Results](#results)). On 2026-11-29 the pictures were replaced by
+the Core2 Buddy's pixel-art blob; those haven't been seen on a Tufty
+yet.
 
 ## The character
 
-An original blob, drawn for this project in Claude's orange. It isn't
-Anthropic's mascot or any of claude-desktop-buddy's pets. Every state
-has the same body width, so the buddy takes the same room on screen
-whatever it's doing:
+The "blob" pet of the Core2 Buddy in
+[moremas/build-with-claude](https://github.com/moremas/build-with-claude)
+(`buddy/device-core2/pet_art/blob/`): a round Claude-orange critter
+with an antenna spark, drawn as 32×32 pixel art for animation. It is
+an original character, not Anthropic's mascot or any of
+claude-desktop-buddy's pets. The badge shows one frame per state, and
+the body stays in the same place in every one:
 
-| State     | Picture                                                    |
-| --------- | ---------------------------------------------------------- |
-| sleep     | Squashed flatter, eyes closed, `zZ` above                  |
-| idle      | Round eyes, small smile                                    |
-| busy      | Glancing up at two meshing gears, mouth pulled to one side |
-| attention | Wide eyes, small "o" mouth, `!?` above                     |
-| celebrate | Happy `^ ^` eyes, open grin, a party hat and confetti      |
-| denied    | Flat eyes, straight mouth, an `x` above                    |
+| State     | Core2 frame   | Picture                                   |
+| --------- | ------------- | ----------------------------------------- |
+| sleep     | `sleep_0`     | Eyes closed, a `z` above                  |
+| idle      | `idle_0`      | Round eyes, small smile                   |
+| busy      | `busy_0`      | A sweat drop, the antenna spark bright    |
+| attention | `attention_0` | Wide eyes, "o" mouth, a yellow `!` beside |
+| celebrate | `heart_1`     | Happy eyes, a grin, hearts                |
+| denied    | none (new)    | Flat eyes, straight mouth, an `x` beside  |
 
 Denied is neutral on purpose, not sad: denying is often the right
 call, and the buddy shouldn't make you feel bad for it. Upstream has
 no state for a denial; this one was added so the buddy visibly
-answers a deny the way it answers an approval.
+answers a deny the way it answers an approval. The Core2 pet has no
+denied frame, so `tools/make_buddy_art.py` draws one from `idle_2`
+(whose eyes are already flat), in the pet's own colours.
 
 Upstream also has dizzy (shaking the M5Stick) and heart (petting it,
 or approving within 5 s). The badges have no motion or touch sensor,
-so those aren't drawn.
+so dizzy isn't used, and heart is used for any approval.
+
+Before 2026-11-29 the Tufty had its own blob, drawn from shapes and
+antialiased: gears for busy, `!?` for attention and a party hat for
+celebrate. The Core2 art replaced it because it has more detail and
+is shared with the Core2 Buddy. The shape-drawn version is in git
+history (pull request #20).
 
 ## The pictures
 
-`tools/make_buddy_art.py` draws them from simple shapes (squircles,
-ellipses, lines, polygons) with the standard library and writes
-`apps/claude_buddy/buddy_art/tufty_<state>.png`. Change a shape,
-colour or size there and run it again; `--sheet DIR` also writes
-preview sheets, and `--check` (and a unit test) fails if the PNGs are
-out of date.
+The Core2 frames are copied unchanged into
+`tools/buddy_art_src/blob/`, with their `manifest.json` (palette and
+animation timing). They are under the Apache License 2.0, not this
+repo's MIT licence: the folder keeps a copy of that licence and a
+`NOTICE` saying where they came from and what is changed. Keep both
+if you copy the frames again.
 
-They are 96 px square: an orange body, a dark face and white marks,
-antialiased, on a transparent background. The files are about 1 KB
-each, but each takes about 37 KB of RAM once decoded, so the app
-should load only the picture it is showing.
+`tools/make_buddy_art.py` picks one frame per state, draws the denied
+frame, scales each up 3× pixel for pixel (each source pixel becomes a
+solid 3×3 block, no blur) and writes
+`apps/claude_buddy/buddy_art/tufty_<state>.png`. Standard library
+only. `--sheet DIR` also writes a preview sheet, and `--check` (and a
+unit test) fails if the PNGs are out of date. To change the art,
+redraw the Core2 frames in build-with-claude (its
+`draw_blob_pet.py`), copy them over and run the tool again.
 
-The size was chosen on the Tufty: 128 px looked too big beside the
-text, and half that too small.
+The pictures are 96 px square on a transparent background. The files
+are under 0.5 KB each, but each takes about 37 KB of RAM once decoded,
+so the app loads only the picture it is showing.
+
+The size was chosen on the Tufty with the earlier art: 128 px looked
+too big beside the text, and half that too small. 96 px is also an
+exact 3× of the Core2's 32 px.
 
 ## Not on the Badger
 

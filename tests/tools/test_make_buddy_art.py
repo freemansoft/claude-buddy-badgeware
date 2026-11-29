@@ -1,9 +1,7 @@
 """Host tests for tools/make_buddy_art.py and the images it writes to
 apps/claude_buddy/buddy_art/."""
 
-import struct
 import unittest
-import zlib
 
 import support  # noqa: F401 - puts tools/ on sys.path
 
@@ -11,16 +9,15 @@ import make_buddy_art as art
 
 
 def decode(data):
-    """Rows of (r, g, b, a) from an RGBA PNG written by art.png()."""
-    width, height = struct.unpack(">II", data[16:24])
-    raw = zlib.decompress(data[41:-12])
-    stride = 1 + 4 * width
-    return [[tuple(raw[y * stride + 1 + 4 * x:y * stride + 5 + 4 * x]) for x in range(width)] for y in range(height)]
+    """Rows of (r, g, b, a) from an RGBA PNG."""
+    return art.read_png(data)
 
 
-def ink_columns(rows):
-    """(first, last) column with any visible pixel."""
-    cols = [x for x in range(len(rows[0])) if any(row[x][3] for row in rows)]
+def columns(rows, colour=None):
+    """(first, last) column with any visible pixel, or any pixel of
+    ``colour``."""
+    cols = [x for x in range(len(rows[0]))
+            if any(row[x] == colour if colour else row[x][3] for row in rows)]
     return cols[0], cols[-1]
 
 
@@ -36,12 +33,37 @@ class ArtTest(unittest.TestCase):
                 rows = decode(self.files[art.filename(badge, state)])
                 self.assertEqual((len(rows[0]), len(rows)), (spec["size"], spec["size"]))
 
-    def test_every_state_is_the_same_width_on_screen(self):
-        # Marks (zZ, gears, !?, the party hat) stay within the body, so
-        # the buddy takes the same room whatever it's doing.
+    def test_every_state_has_the_same_body(self):
+        # The marks (z, the sweat drop, !, hearts, x) move about, but the
+        # blob itself stays put, so the buddy doesn't jump between states.
         for badge in art.BADGES:
-            widths = {state: ink_columns(decode(self.files[art.filename(badge, state)])) for state in art.STATES}
-            self.assertEqual(len(set(widths.values())), 1, (badge, widths))
+            bodies = {state: columns(decode(self.files[art.filename(badge, state)]), art.OUTLINE)
+                      for state in art.STATES}
+            self.assertEqual(len(set(bodies.values())), 1, (badge, bodies))
+
+    def test_pixel_art_is_scaled_up_whole(self):
+        # Each source pixel is a solid k x k block: no blur from scaling.
+        for badge, spec in art.BADGES.items():
+            k = spec["size"] // art.SOURCE
+            self.assertEqual(k * art.SOURCE, spec["size"])
+            for state in art.STATES:
+                rows = decode(self.files[art.filename(badge, state)])
+                small = art.frame(state)
+                for y, row in enumerate(rows):
+                    for x, pixel in enumerate(row):
+                        self.assertEqual(pixel, small[y // k][x // k], (state, x, y))
+
+    def test_source_keeps_its_licence(self):
+        # The frames come from build-with-claude under Apache-2.0.
+        self.assertIn("Apache License", (art.SRC / "LICENSE").read_text())
+        self.assertIn("MAS Event + Design", (art.SRC / "NOTICE").read_text())
+        for name in art.FRAMES.values():
+            self.assertTrue((art.SRC / name).is_file(), name)
+
+    def test_denied_is_drawn_from_idle(self):
+        denied, idle = art.frame("denied"), art.source("idle_2.png")
+        self.assertNotEqual(denied, idle)
+        self.assertEqual(denied[25:], idle[25:])  # the same body and feet
 
     def test_only_the_tufty_has_a_buddy(self):
         # The Badger's e-ink has none (docs/buddies.md).
@@ -62,7 +84,7 @@ class ArtTest(unittest.TestCase):
 
     def test_unknown_state_is_an_error(self):
         with self.assertRaises(ValueError):
-            art.scene("dizzy")
+            art.frame("dizzy")
 
     def test_app_images_are_up_to_date(self):
         for name, data in self.files.items():

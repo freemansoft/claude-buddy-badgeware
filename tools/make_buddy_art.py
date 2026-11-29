@@ -1,274 +1,105 @@
 #!/usr/bin/env python3
-"""Draw the buddy, an orange blob, as one still PNG per state.
+"""Make the buddy's pictures: one still PNG per state, for the Tufty.
 
     python3 tools/make_buddy_art.py            write apps/claude_buddy/buddy_art/
     python3 tools/make_buddy_art.py --check    fail if those files are out of date
     python3 tools/make_buddy_art.py --sheet DIR
                                                also write sheet_<badge>.png previews
 
-The blob is an original character for this project, in Claude's colours;
-it isn't Anthropic's mascot. Every state has the same body width, so the
-buddy takes the same room on screen whatever it's doing:
+The buddy is the Core2 Buddy's "blob" pet from freemansoft/build-with-
+claude: 32x32 pixel-art frames, copied unchanged into
+tools/buddy_art_src/blob/ with their Apache-2.0 licence and NOTICE. This
+picks one frame per state and scales it up 3x, pixel for pixel, to the
+Tufty's 96 px:
 
-    sleep      squashed flatter, eyes closed, "zZ" above
-    idle       round eyes, small smile
-    busy       glancing up at two meshing gears, mouth to one side
-    attention  wide eyes, small "o" mouth, "!?" above
-    celebrate  happy "^ ^" eyes, open grin, a party hat and confetti
-    denied     flat eyes, straight mouth, an "x" above: noted, not sad
+    sleep      sleep_0     eyes closed, "z" above
+    idle       idle_0      round eyes, small smile
+    busy       busy_0      a sweat drop, the antenna spark bright
+    attention  attention_0 wide eyes, "o" mouth, "!" beside
+    celebrate  heart_1     happy eyes, grin, hearts
+    denied     (new)       flat eyes, straight mouth, an "x" beside:
+                           noted, not sad
 
-Only the Tufty has a buddy: a 96 px colour blob (BADGES). The Badger's
-e-ink has none; see docs/buddies.md for why. Pixels outside the blob
-are transparent, so the images sit on the screen's background.
+The Core2 pet has no denied frame; it is drawn here from idle_2 (whose
+eyes are already flat lines), in the pet's own palette.
 
-Shapes are described on a 0..1 canvas and rasterised with 4x4
-supersampling. Standard library only (zlib + struct), like
-tools/make_icon.py.
+Only the Tufty has a buddy (BADGES). The Badger's e-ink has none; see
+docs/buddies.md for why. Pixels outside the blob stay transparent, so
+the pictures sit on the screen's background.
+
+Standard library only (zlib + struct), like tools/make_icon.py.
 """
 
 import argparse
-import math
 import struct
 import sys
 import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "tools" / "buddy_art_src" / "blob"
 OUT = ROOT / "apps" / "claude_buddy" / "buddy_art"
 STATES = ("sleep", "idle", "busy", "attention", "celebrate", "denied")
-SS = 4  # supersampling per axis
+SOURCE = 32  # the Core2 frames' size
 
-# Per badge with a buddy: image size in pixels and a colour per shape
-# role. The Badger has none (docs/buddies.md).
-BADGES = {
-    "tufty": {
-        "size": 96,
-        "colours": {
-            "body": (217, 119, 87),  # Claude orange, as the Tufty theme's titles
-            "face": (40, 24, 20),
-            "mark": (255, 255, 255),
-            "hole": None,  # see-through: the background shows
-        },
-    },
+# The Core2 frame for each state; denied is drawn by denied().
+FRAMES = {
+    "sleep": "sleep_0.png",
+    "idle": "idle_0.png",
+    "busy": "busy_0.png",
+    "attention": "attention_0.png",
+    "celebrate": "heart_1.png",
 }
 
-# Every state has the same body width. Sleep is squashed flatter.
-WIDTH = 0.35
-BODY = {"cy": 0.64, "rx": WIDTH, "ry": 0.27}
-SLEEP_BODY = {"cy": 0.67, "rx": WIDTH, "ry": 0.22}
+# Per badge with a buddy: picture size in pixels, a whole multiple of
+# SOURCE. The Badger has none (docs/buddies.md).
+BADGES = {"tufty": {"size": 96}}
+
+# Colours from the Core2 pet's palette (its manifest.json).
+OUTLINE = (0x6E, 0x2F, 0x1E, 255)
+BODY = (0xD9, 0x77, 0x57, 255)
+INK = (0x1A, 0x11, 0x10, 255)  # eyes and mouth
+SOFT = (0xC9, 0xD6, 0xFF, 255)  # its sleep "z"; neutral for the "x"
 
 
-# -- shapes: (role, bbox, inside(x, y)) ----------------------------------------
+# -- PNG ---------------------------------------------------------------------------
 
 
-def squircle(role, cx, cy, rx, ry, n=2.6):
-    def inside(x, y):
-        return abs((x - cx) / rx) ** n + abs((y - cy) / ry) ** n <= 1
-
-    return role, (cx - rx, cy - ry, cx + rx, cy + ry), inside
-
-
-def ellipse(role, cx, cy, rx, ry):
-    return squircle(role, cx, cy, rx, ry, 2)
-
-
-def capsule(role, ax, ay, bx, by, r):
-    """A line from (ax, ay) to (bx, by), ``r`` thick each side, round ends."""
-    dx, dy = bx - ax, by - ay
-    length2 = dx * dx + dy * dy or 1e-9
-
-    def inside(x, y):
-        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / length2))
-        px, py = ax + t * dx - x, ay + t * dy - y
-        return px * px + py * py <= r * r
-
-    return role, (min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r), inside
-
-
-def polyline(role, points, r):
-    return [capsule(role, *points[i], *points[i + 1], r) for i in range(len(points) - 1)]
-
-
-def arc(role, cx, cy, rx, ry, a0, a1, r, steps=12):
-    """An elliptical arc from angle a0 to a1 (degrees, clockwise from 3 o'clock)."""
-    points = [
-        (cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / steps)),
-         cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / steps)))
-        for i in range(steps + 1)
-    ]
-    return polyline(role, points, r)
-
-
-def polygon(role, points):
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-
-    def inside(x, y):
-        hit = False
-        j = len(points) - 1
-        for i, (xi, yi) in enumerate(points):
-            xj, yj = points[j]
-            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-                hit = not hit
-            j = i
-        return hit
-
-    return role, (min(xs), min(ys), max(xs), max(ys)), inside
-
-
-def sparkle(role, cx, cy, s):
-    """A four-pointed star."""
-    t = s * 0.28
-    return polygon(role, [(cx, cy - s), (cx + t, cy - t), (cx + s, cy), (cx + t, cy + t),
-                          (cx, cy + s), (cx - t, cy + t), (cx - s, cy), (cx - t, cy - t)])
-
-
-def gear(role, cx, cy, outer, teeth, phase=0.0, depth=0.3):
-    """A disc of radius ``outer * (1 - depth)`` with square-ish teeth out
-    to ``outer``."""
-    base = outer * (1 - depth)
-
-    def inside(x, y):
-        dx, dy = x - cx, y - cy
-        r = math.hypot(dx, dy)
-        if r <= base:
-            return True
-        return r <= outer and math.cos(teeth * (math.atan2(dy, dx) - phase)) > 0
-
-    return role, (cx - outer, cy - outer, cx + outer, cy + outer), inside
-
-
-def letter_z(role, x, y, w, r):
-    return polyline(role, [(x, y), (x + w, y), (x, y + w), (x + w, y + w)], r)
-
-
-def cross(role, cx, cy, s, r):
-    """An "x" ``2 * s`` across, centred on (cx, cy)."""
-    return (polyline(role, [(cx - s, cy - s), (cx + s, cy + s)], r)
-            + polyline(role, [(cx - s, cy + s), (cx + s, cy - s)], r))
-
-
-def bang(role, cx, top, h, r):
-    """A "!" ``h`` tall from ``top``."""
-    return polyline(role, [(cx, top + r), (cx, top + h * 0.66)], r * 1.15) + [
-        ellipse(role, cx, top + h - r * 1.1, r * 1.25, r * 1.25)]
-
-
-def question(role, cx, top, h, r):
-    """A "?" ``h`` tall from ``top``."""
-    hook = h * 0.28
-    end = (cx + hook * math.cos(math.radians(405)), top + hook + hook * math.sin(math.radians(405)))
-    return (arc(role, cx, top + hook, hook, hook, 180, 405, r)
-            + polyline(role, [end, (cx, top + h * 0.66)], r)
-            + [ellipse(role, cx, top + h - r * 1.1, r * 1.25, r * 1.25)])
-
-
-# -- the buddy -------------------------------------------------------------------
-
-
-def body(cx=0.5, cy=0.66, rx=WIDTH, ry=0.27):
-    """The blob and its two little feet."""
-    foot_y = cy + ry * 1.02  # well below the body, so they show
-    return [
-        ellipse("body", cx - rx * 0.48, foot_y, rx * 0.23, ry * 0.21),
-        ellipse("body", cx + rx * 0.48, foot_y, rx * 0.23, ry * 0.21),
-        squircle("body", cx, cy, rx, ry),
-    ]
-
-
-def grin(cx, cy, r):
-    """An open grin: the bottom half of a disc."""
-    return polygon("face", [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a)))
-                            for a in range(0, 181, 15)])
-
-
-def scene(state):
-    """The shapes for ``state``, back to front."""
-    s = []
-    if state == "sleep":
-        s += body(**SLEEP_BODY)
-        s += arc("face", 0.39, 0.64, 0.055, 0.035, 10, 170, 0.018)
-        s += arc("face", 0.61, 0.64, 0.055, 0.035, 10, 170, 0.018)
-        s += [ellipse("face", 0.5, 0.76, 0.025, 0.02)]
-        s += letter_z("mark", 0.70, 0.12, 0.13, 0.022) + letter_z("mark", 0.60, 0.30, 0.08, 0.017)
-    elif state == "idle":
-        s += body(**BODY)
-        s += [ellipse("face", 0.40, 0.60, 0.045, 0.07), ellipse("face", 0.60, 0.60, 0.045, 0.07)]
-        s += arc("face", 0.5, 0.69, 0.07, 0.045, 20, 160, 0.018)
-    elif state == "busy":
-        s += body(**BODY)
-        s += [ellipse("face", 0.45, 0.56, 0.04, 0.062), ellipse("face", 0.64, 0.56, 0.04, 0.062)]
-        s += polyline("face", [(0.50, 0.715), (0.60, 0.695)], 0.016)
-        big = (0.58, 0.21, 0.13)
-        angle = math.radians(-35)
-        dist = big[2] * 0.7 + 0.085 * 0.85  # the teeth mesh
-        small = (big[0] + dist * math.cos(angle), big[1] + dist * math.sin(angle), 0.085)
-        s += [gear("mark", *big, teeth=8), ellipse("hole", big[0], big[1], 0.035, 0.035)]
-        s += [gear("mark", *small, teeth=6, phase=math.pi / 6), ellipse("hole", small[0], small[1], 0.022, 0.022)]
-    elif state == "attention":
-        s += body(**BODY)
-        s += [ellipse("face", 0.40, 0.58, 0.06, 0.07), ellipse("face", 0.60, 0.58, 0.06, 0.07)]
-        s += [ellipse("body", 0.42, 0.56, 0.018, 0.018), ellipse("body", 0.62, 0.56, 0.018, 0.018)]
-        s += [ellipse("face", 0.5, 0.72, 0.032, 0.036)]
-        s += bang("mark", 0.42, 0.05, 0.28, 0.03) + question("mark", 0.57, 0.05, 0.28, 0.03)
-    elif state == "celebrate":
-        s += body(**BODY)
-        top = BODY["cy"] - BODY["ry"]
-        s += [polygon("mark", [(0.40, top + 0.03), (0.62, top + 0.03), (0.56, 0.10)])]  # party hat
-        s += polyline("hole", [(0.43, top - 0.03), (0.60, top - 0.07)], 0.012)  # its stripes
-        s += polyline("hole", [(0.48, 0.24), (0.58, 0.215)], 0.011)
-        s += [ellipse("mark", 0.56, 0.085, 0.045, 0.045)]  # pom-pom
-        s += [polygon("mark", [(x - 0.022, y - 0.01), (x + 0.022, y - 0.022), (x + 0.022, y + 0.01),
-                               (x - 0.022, y + 0.022)]) for x, y in ((0.24, 0.20), (0.80, 0.14))]
-        s += [ellipse("mark", x, y, 0.016, 0.016) for x, y in ((0.30, 0.10), (0.74, 0.27), (0.36, 0.30))]
-        s += [sparkle("mark", 0.80, 0.34, 0.045), sparkle("mark", 0.20, 0.34, 0.04)]
-        s += polyline("face", [(0.34, 0.62), (0.40, 0.55), (0.46, 0.62)], 0.02)
-        s += polyline("face", [(0.54, 0.62), (0.60, 0.55), (0.66, 0.62)], 0.02)
-        s += [grin(0.5, 0.69, 0.08)]
-    elif state == "denied":
-        # Neutral, not sad: denying is often the right call.
-        s += body(**BODY)
-        s += polyline("face", [(0.35, 0.60), (0.45, 0.60)], 0.022)
-        s += polyline("face", [(0.55, 0.60), (0.65, 0.60)], 0.022)
-        s += polyline("face", [(0.44, 0.71), (0.56, 0.71)], 0.016)
-        s += cross("mark", 0.5, 0.19, 0.09, 0.03)
-    else:
-        raise ValueError("unknown state: {}".format(state))
-    return s
-
-
-# -- raster and PNG ------------------------------------------------------------------
-
-
-def render(state, badge):
-    """Rows of (r, g, b, a) for ``state`` on ``badge``."""
-    spec = BADGES[badge]
-    size, colours = spec["size"], spec["colours"]
-    shapes = scene(state)
-    n = size * SS
+def read_png(data):
+    """Rows of (r, g, b, a) from an 8-bit RGBA PNG, any filter."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    width, height, depth, kind = struct.unpack(">IIBB", data[16:26])
+    if (depth, kind) != (8, 6):
+        raise ValueError("only 8-bit RGBA PNGs are supported")
+    idat, i = b"", 8
+    while i < len(data):
+        (length,) = struct.unpack(">I", data[i:i + 4])
+        if data[i + 4:i + 8] == b"IDAT":
+            idat += data[i + 8:i + 8 + length]
+        i += 12 + length
+    raw = zlib.decompress(idat)
+    stride = 4 * width
+    prev = bytearray(stride)
     rows = []
-    for py in range(size):
-        row = []
-        for px in range(size):
-            rgb = [0, 0, 0]
-            covered = 0
-            for sy in range(SS):
-                y = (py * SS + sy + 0.5) / n
-                for sx in range(SS):
-                    x = (px * SS + sx + 0.5) / n
-                    colour = None
-                    for role, (x0, y0, x1, y1), inside in shapes:
-                        if x0 <= x <= x1 and y0 <= y <= y1 and inside(x, y):
-                            colour = colours[role]
-                    if colour is not None:
-                        covered += 1
-                        for i in range(3):
-                            rgb[i] += colour[i]
-            alpha = covered / (SS * SS)
-            if not covered:
-                row.append((0, 0, 0, 0))
-            else:
-                row.append(tuple(int(v / covered) for v in rgb) + (int(alpha * 255 + 0.5),))
-        rows.append(row)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for x in range(stride):
+            a = line[x - 4] if x >= 4 else 0
+            b = prev[x]
+            c = prev[x - 4] if x >= 4 else 0
+            if kind == 1:
+                line[x] = (line[x] + a) & 255
+            elif kind == 2:
+                line[x] = (line[x] + b) & 255
+            elif kind == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif kind == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append([tuple(line[4 * x:4 * x + 4]) for x in range(width)])
+        prev = line
     return rows
 
 
@@ -289,6 +120,46 @@ def png(rows):
             + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
             + chunk(b"IEND", b""))
+
+
+# -- the buddy -------------------------------------------------------------------
+
+
+def source(name):
+    return read_png((SRC / name).read_bytes())
+
+
+def denied():
+    """idle_2 (flat eyes) with a straight mouth and an "x" where
+    attention's "!" is."""
+    rows = [list(row) for row in source("idle_2.png")]
+    for x, y in ((14, 22), (17, 22), (15, 23), (16, 23)):  # the smile
+        rows[y][x] = BODY
+    for x in range(14, 18):
+        rows[22][x] = INK
+    for i in range(5):
+        rows[3 + i][2 + i] = SOFT
+        rows[3 + i][6 - i] = SOFT
+    return rows
+
+
+def frame(state):
+    """The 32x32 frame for ``state``."""
+    if state == "denied":
+        return denied()
+    if state not in FRAMES:
+        raise ValueError("unknown state: {}".format(state))
+    return source(FRAMES[state])
+
+
+def scale(rows, k):
+    """Each pixel as a k x k block: crisp pixel art, no blur."""
+    return [[pixel for pixel in row for _ in range(k)] for row in rows for _ in range(k)]
+
+
+def render(state, badge):
+    """Rows of (r, g, b, a) for ``state`` on ``badge``."""
+    return scale(frame(state), BADGES[badge]["size"] // SOURCE)
 
 
 def filename(badge, state):
@@ -338,7 +209,7 @@ def main():
     if args.sheet:
         folder = Path(args.sheet)
         folder.mkdir(parents=True, exist_ok=True)
-        for badge, background in (("tufty", (0, 0, 0)),):
+        for badge, background in (("tufty", (0x14, 0x1E, 0x28)),):  # the Tufty's background
             images = [render(state, badge) for state in STATES]
             (folder / "sheet_{}.png".format(badge)).write_bytes(png(sheet(images, background)))
         print("Wrote preview sheets to", folder)
