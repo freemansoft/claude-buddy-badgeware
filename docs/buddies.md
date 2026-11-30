@@ -10,9 +10,8 @@ no buddy** (see [Not on the Badger](#not-on-the-badger)).
 (see [In the app](#in-the-app)). It was checked on a Tufty 2350: the
 pictures with the gallery tool on 2026-11-23, the app on 2026-11-24
 (see [Results](#results)). On 2026-11-29 the pictures were replaced by
-the Core2 Buddy's pixel-art blob, and it was animated. The animation
-was tried on a Tufty in a test script that day; the app with it
-hasn't been run on a Tufty yet.
+the Core2 Buddy's pixel-art blob, and it was animated; that was
+checked in the app on a Tufty the same day.
 
 ## The character
 
@@ -136,6 +135,9 @@ frames drawn 3× from 32 px look the same as pictures scaled on the
 Mac, with antialiasing off or at X4. All 17 frames together took
 69 KB of RAM; drawing one 96 px frame takes about 0.75 ms, and sending
 the screen to the LCD 7.4 ms (which Badgeware does every loop anyway).
+
+**Tufty 2350, 2026-11-29**, the app on USB power, connected to Claude
+Desktop: the animations look good.
 
 Not measured: the power the animation costs on USB (none is spent on
 battery, where it stays still), and whether loading a state's frames
