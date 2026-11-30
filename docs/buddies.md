@@ -52,10 +52,9 @@ history (pull request #20).
 
 The Core2 frames are copied unchanged into
 `tools/buddy_art_src/blob/`, with their `manifest.json` (palette and
-animation timing). They are under the Apache License 2.0, not this
-repo's MIT licence: the folder keeps a copy of that licence and a
-`NOTICE` saying where they came from and what is changed. Keep both
-if you copy the frames again.
+animation timing). They are by this repo's author, who holds their
+copyright, and are under this repo's MIT licence here
+(build-with-claude itself is Apache-2.0).
 
 `tools/make_buddy_art.py` picks one frame per state, draws the denied
 frame, scales each up 3× pixel for pixel (each source pixel becomes a

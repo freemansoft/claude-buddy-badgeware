@@ -53,10 +53,7 @@ class ArtTest(unittest.TestCase):
                     for x, pixel in enumerate(row):
                         self.assertEqual(pixel, small[y // k][x // k], (state, x, y))
 
-    def test_source_keeps_its_licence(self):
-        # The frames come from build-with-claude under Apache-2.0.
-        self.assertIn("Apache License", (art.SRC / "LICENSE").read_text())
-        self.assertIn("MAS Event + Design", (art.SRC / "NOTICE").read_text())
+    def test_source_frames_are_in_the_repo(self):
         for name in art.FRAMES.values():
             self.assertTrue((art.SRC / name).is_file(), name)
 

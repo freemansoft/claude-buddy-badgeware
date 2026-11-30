@@ -6,9 +6,9 @@
     python3 tools/make_buddy_art.py --sheet DIR
                                                also write sheet_<badge>.png previews
 
-The buddy is the Core2 Buddy's "blob" pet from freemansoft/build-with-
-claude: 32x32 pixel-art frames, copied unchanged into
-tools/buddy_art_src/blob/ with their Apache-2.0 licence and NOTICE. This
+The buddy is the Core2 Buddy's "blob" pet from
+moremas/build-with-claude, by this repo's author: 32x32 pixel-art
+frames, copied unchanged into tools/buddy_art_src/blob/ and under this repo's MIT licence. This
 picks one frame per state and scales it up 3x, pixel for pixel, to the
 Tufty's 96 px:
 

@@ -24,9 +24,7 @@ Video: [Claude Desktop Hardware Buddy on Pimoroni Badger 2350 and Tufty
     [Phase 2 design](#phase-2-design-tufty-display-switch).
 - **Language:** MicroPython, running as a normal Badgeware app launched
   from the badge's menu.
-- **License:** MIT, except the buddy's pixel art in
-  `tools/buddy_art_src/blob/` (Apache-2.0, from build-with-claude; see
-  its `NOTICE`).
+- **License:** MIT.
 
 > **Status: running on a Badger 2350 and a Tufty 2350.** On both it
 > connects to Claude Desktop on macOS, shows Claude's status and the
@@ -468,7 +466,7 @@ tools/flash_firmware.py     download and flash Pimoroni's latest firmware
 tools/badgeware_release.py  Pimoroni release lookup shared by the tools
 tools/make_icon.py          regenerate icon.png (no dependencies)
 tools/make_buddy_art.py     regenerate the buddy pictures (no dependencies)
-tools/buddy_art_src/blob/   the Core2 Buddy's 32 px frames they come from (Apache-2.0)
+tools/buddy_art_src/blob/   the Core2 Buddy's 32 px frames they come from
 tools/buddy_gallery.py      show the buddy pictures on a Tufty
 vendor/badger2350/          Pimoroni's Badger firmware source (submodule, v3.1.1)
 vendor/tufty2350/           Pimoroni's Tufty firmware source (submodule, v3.1.1)
@@ -673,9 +671,10 @@ against is also in this repo, as the `vendor/badger2350` and
 ### Buddy character
 
 - [moremas/build-with-claude](https://github.com/moremas/build-with-claude),
-  `buddy/device-core2/pet_art/blob/`: the Core2 Buddy's pixel-art blob
-  (Apache-2.0). Its frames are copied into `tools/buddy_art_src/blob/`
-  and scaled up for the Tufty (see [docs/buddies.md](docs/buddies.md)).
+  `buddy/device-core2/pet_art/blob/`: the Core2 Buddy's pixel-art blob,
+  by this repo's author. Its frames are copied into
+  `tools/buddy_art_src/blob/`, under this repo's MIT licence, and scaled
+  up for the Tufty (see [docs/buddies.md](docs/buddies.md)).
 
 ### Claude Hardware Buddy protocol
 
