@@ -1,8 +1,8 @@
 """Runs on the badge (tools/buddy_gallery.py sends it with mpremote):
 shows the buddy on the real screen, to judge it by eye.
 
-    page 1      all five states side by side, first frame, at half size
-    pages 2-6   one state at full size, animated, beside sample text,
+    page 1      all six states side by side, first frame, at half size
+    pages 2-7   one state at full size, animated, beside sample text,
                 roughly where the app would put it
     DOWN / UP   next / previous page
     C           stop; tools/buddy_gallery.py then restarts the badge
@@ -30,9 +30,9 @@ if APP_DIR not in sys.path:
 from buddy_profile import PROFILES  # noqa: E402
 from buddy_view import _color, _face  # noqa: E402
 
-STATES = ("sleep", "idle", "busy", "attention", "celebrate")
+STATES = ("sleep", "idle", "busy", "attention", "celebrate", "dizzy")
 TITLES = {"sleep": "No sessions", "idle": "Idle", "busy": "Working", "attention": "Allow Bash?",
-          "celebrate": "Approved Bash"}
+          "celebrate": "Approved Bash", "dizzy": "Shaken"}
 SAMPLE = ("Claude's latest reply, wrapped", "beside the buddy so you can", "judge the balance.")
 PAD = 4
 
@@ -82,7 +82,7 @@ def text(face, s, x, y):
 
 
 def overview():
-    """All five, scaled to half size or smaller so they fit in a row
+    """All six, scaled to half size or smaller so they fit in a row
     with gaps between. Every other label sits a line lower, so long
     names don't run into each other."""
     n = len(STATES)

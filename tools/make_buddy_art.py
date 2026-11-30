@@ -20,6 +20,9 @@ animates them only on USB power (docs/buddies.md):
     busy       busy        a sweat drop, the antenna spark flickering
     attention  attention   wide eyes, "o" mouth, a "!" beside
     celebrate  heart       happy eyes, grin, hearts rising
+    dizzy      dizzy       x eyes, wavy mouth, swaying, stars circling;
+                           nothing triggers it yet (no motion sensor),
+                           kept for an accelerometer demo
 
 A deny shows idle: a denied picture was tried and dropped, because the
 answered screen never lasts long enough to see it.
@@ -41,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "buddy_art_src" / "blob"
 OUT = ROOT / "apps" / "claude_buddy" / "buddy_art"
-STATES = ("sleep", "idle", "busy", "attention", "celebrate")
+STATES = ("sleep", "idle", "busy", "attention", "celebrate", "dizzy")
 SOURCE = 32  # the Core2 frames' size
 
 # The Core2 animation (manifest.json state) for each state.
@@ -51,6 +54,7 @@ ANIMATIONS = {
     "busy": "busy",
     "attention": "attention",
     "celebrate": "heart",
+    "dizzy": "dizzy",
 }
 
 # Per badge with a buddy: the size it is drawn at on screen, a whole

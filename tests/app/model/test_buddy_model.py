@@ -595,7 +595,8 @@ class BuddyMoodTest(unittest.TestCase):
         import make_buddy_art
 
         moods = {bm.MOOD_SLEEP, bm.MOOD_IDLE, bm.MOOD_BUSY, bm.MOOD_ATTENTION, bm.MOOD_CELEBRATE}
-        self.assertEqual(moods, set(make_buddy_art.STATES))
+        # Dizzy is drawn but nothing triggers it yet (no motion sensor).
+        self.assertEqual(set(make_buddy_art.STATES) - moods, {"dizzy"})
 
 
 class PassengerTest(unittest.TestCase):

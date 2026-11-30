@@ -31,6 +31,7 @@ every frame:
 | busy      | `busy`          | 4      | 150 ms     | A sweat drop, the antenna spark flickering  |
 | attention | `attention`     | 2      | 200 ms     | Wide eyes, "o" mouth, a yellow `!` bouncing |
 | celebrate | `heart`         | 3      | 240 ms     | Happy eyes, a grin, hearts rising           |
+| dizzy     | `dizzy`         | 4      | 110 ms     | X eyes, wavy mouth, swaying, stars circling |
 
 A deny shows idle. A neutral "denied" picture (flat eyes, an `x`) was
 added on 2026-11-24 and dropped on 2026-11-29: the answered screen
@@ -38,7 +39,9 @@ never lasts long enough to see it.
 
 Upstream also has dizzy (shaking the M5Stick) and heart (petting it,
 or approving within 5 s). The badges have no motion or touch sensor,
-so dizzy isn't used, and heart is used for any approval.
+so heart is used for any approval, and nothing triggers dizzy yet.
+Its strip ships with the app (about 0.4 KB) so it is ready for a
+future demo with an accelerometer; the gallery shows it.
 
 Before 2026-11-29 the Tufty had its own blob, drawn from shapes and
 antialiased: gears for busy, `!?` for attention and a party hat for
@@ -109,9 +112,9 @@ decision, not a bug fix.
    ```
 
    It stops whatever the Tufty was running and shows:
-   - **page 1:** all five states side by side, first frame, at half
+   - **page 1:** all six states side by side, first frame, at half
      size;
-   - **pages 2–6:** each state at full size on the right, animated,
+   - **pages 2–7:** each state at full size on the right, animated,
      beside a title and sample text, roughly as the app would lay it
      out. The gallery animates on battery too.
 

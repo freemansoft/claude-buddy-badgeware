@@ -95,9 +95,15 @@ class ArtTest(unittest.TestCase):
             for name in art.manifest()["states"][art.ANIMATIONS[state]]["frames"]:
                 self.assertTrue((art.SRC / name).is_file(), name)
 
+    def test_dizzy_is_drawn_for_later(self):
+        # No motion sensor yet, so the app never shows it; kept for an
+        # accelerometer demo.
+        self.assertIn("dizzy", art.STATES)
+        self.assertEqual(self.timing["dizzy"]["frames"], 4)
+
     def test_unknown_state_is_an_error(self):
         with self.assertRaises(ValueError):
-            art.frames("dizzy")
+            art.frames("wobbly")
 
     def test_app_files_are_up_to_date(self):
         for name, data in self.files.items():
