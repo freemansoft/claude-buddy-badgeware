@@ -203,12 +203,12 @@ that ships with its firmware, at 18 px for the header and footer, 20 px
 for the body and 24 px for titles. Its pixel fonts were too small to
 read comfortably.
 
-Nothing on screen moves. On the Tufty, a buddy character, an orange
-blob, sits on the right of connected screens: asleep with no sessions,
-idle, busy with gears while Claude works, `!?` when a prompt is
-waiting, a party hat when you allow one and an "x" when you deny
-one. One still picture per state; see [docs/buddies.md](docs/buddies.md). The Badger has no
-buddy.
+On the Tufty, a buddy character, an orange pixel-art blob, sits on
+the right of connected screens: asleep with no sessions, idle,
+sweating while Claude works, `!` when a prompt is waiting and hearts
+when you allow one. It animates on USB power and stays still on
+battery; nothing else on screen moves. See
+[docs/buddies.md](docs/buddies.md). The Badger has no buddy.
 
 ## Buttons
 
@@ -466,6 +466,7 @@ tools/flash_firmware.py     download and flash Pimoroni's latest firmware
 tools/badgeware_release.py  Pimoroni release lookup shared by the tools
 tools/make_icon.py          regenerate icon.png (no dependencies)
 tools/make_buddy_art.py     regenerate the buddy pictures (no dependencies)
+tools/buddy_art_src/blob/   the Core2 Buddy's 32 px frames they come from
 tools/buddy_gallery.py      show the buddy pictures on a Tufty
 vendor/badger2350/          Pimoroni's Badger firmware source (submodule, v3.1.1)
 vendor/tufty2350/           Pimoroni's Tufty firmware source (submodule, v3.1.1)
@@ -667,6 +668,14 @@ the current firmware builds with. The firmware source the app is built
 against is also in this repo, as the `vendor/badger2350` and
 `vendor/tufty2350` submodules pinned to `v3.1.1`.
 
+### Buddy character
+
+- [moremas/build-with-claude](https://github.com/moremas/build-with-claude),
+  `buddy/device-core2/pet_art/blob/`: the Core2 Buddy's pixel-art blob,
+  by this repo's author. Its frames are copied into
+  `tools/buddy_art_src/blob/`, under this repo's MIT licence, and scaled
+  up for the Tufty (see [docs/buddies.md](docs/buddies.md)).
+
 ### Claude Hardware Buddy protocol
 
 - [anthropics/claude-desktop-buddy](https://github.com/anthropics/claude-desktop-buddy):
@@ -678,9 +687,9 @@ against is also in this repo, as the `vendor/badger2350` and
 
 ### Other buddy implementations (ideas only, no code copied)
 
-- [freemansoft/build-with-claude](https://github.com/freemansoft/build-with-claude):
+- [moremas/build-with-claude](https://github.com/moremas/build-with-claude):
   MicroPython buddies for the M5Stack Cardputer and Core2. Apache-2.0.
-  - [`buddy/` on the `core2-support` branch](https://github.com/freemansoft/build-with-claude/tree/core2-support/buddy).
+  - [`buddy/` on the `core2-support` branch](https://github.com/moremas/build-with-claude/tree/core2-support/buddy).
     Its docs cover:
     - BLE quirks;
     - Desktop sending `waiting` without a `prompt`;
@@ -799,7 +808,7 @@ against is also in this repo, as the `vendor/badger2350` and
   (MIT).
 - Ideas were taken from these. No code was copied from either.
   - the M5Stack Core2/Cardputer buddy in
-    [freemansoft/build-with-claude](https://github.com/freemansoft/build-with-claude)
+    [moremas/build-with-claude](https://github.com/moremas/build-with-claude)
     (Apache-2.0);
   - [amargandhi/claude-buddy-pico](https://github.com/amargandhi/claude-buddy-pico)
     (MIT).

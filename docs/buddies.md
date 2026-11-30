@@ -1,56 +1,84 @@
 # The buddy character
 
-A small orange blob on the Tufty that shows what Claude is doing: one
-still picture per state. Anthropic's reference device shows an
-animated pet; this is the badge's own take on that. **The Badger has
+A small orange pixel-art blob on the Tufty that shows what Claude is
+doing, animated on USB power and still on battery. Anthropic's
+reference device shows an animated pet; this is the badge's own take
+on that. **The Badger has
 no buddy** (see [Not on the Badger](#not-on-the-badger)).
 
 **Status:** the app shows the buddy on the Tufty's connected screens
 (see [In the app](#in-the-app)). It was checked on a Tufty 2350: the
 pictures with the gallery tool on 2026-11-23, the app on 2026-11-24
-(see [Results](#results)).
+(see [Results](#results)). On 2026-11-29 the pictures were replaced by
+the Core2 Buddy's pixel-art blob, and it was animated; that was
+checked in the app on a Tufty the same day.
 
 ## The character
 
-An original blob, drawn for this project in Claude's orange. It isn't
-Anthropic's mascot or any of claude-desktop-buddy's pets. Every state
-has the same body width, so the buddy takes the same room on screen
-whatever it's doing:
+The "blob" pet of the Core2 Buddy in
+[moremas/build-with-claude](https://github.com/moremas/build-with-claude)
+(`buddy/device-core2/pet_art/blob/`): a round Claude-orange critter
+with an antenna spark, drawn as 32×32 pixel art for animation. It is
+an original character, not Anthropic's mascot or any of
+claude-desktop-buddy's pets. The badge uses the Core2 animations as
+they are, with their frame times; the body keeps the same width in
+every frame:
 
-| State     | Picture                                                    |
-| --------- | ---------------------------------------------------------- |
-| sleep     | Squashed flatter, eyes closed, `zZ` above                  |
-| idle      | Round eyes, small smile                                    |
-| busy      | Glancing up at two meshing gears, mouth pulled to one side |
-| attention | Wide eyes, small "o" mouth, `!?` above                     |
-| celebrate | Happy `^ ^` eyes, open grin, a party hat and confetti      |
-| denied    | Flat eyes, straight mouth, an `x` above                    |
+| State     | Core2 animation | Frames | Frame time | What it does                                |
+| --------- | --------------- | ------ | ---------- | ------------------------------------------- |
+| sleep     | `sleep`         | 3      | 650 ms     | Eyes closed, breathing, a `z` drifting up   |
+| idle      | `idle`          | 5      | 220 ms     | Round eyes, small smile; blinks and glances |
+| busy      | `busy`          | 4      | 150 ms     | A sweat drop, the antenna spark flickering  |
+| attention | `attention`     | 2      | 200 ms     | Wide eyes, "o" mouth, a yellow `!` bouncing |
+| celebrate | `heart`         | 3      | 240 ms     | Happy eyes, a grin, hearts rising           |
+| dizzy     | `dizzy`         | 4      | 110 ms     | X eyes, wavy mouth, swaying, stars circling |
 
-Denied is neutral on purpose, not sad: denying is often the right
-call, and the buddy shouldn't make you feel bad for it. Upstream has
-no state for a denial; this one was added so the buddy visibly
-answers a deny the way it answers an approval.
+A deny shows idle. A neutral "denied" picture (flat eyes, an `x`) was
+added on 2026-11-24 and dropped on 2026-11-29: the answered screen
+never lasts long enough to see it.
 
 Upstream also has dizzy (shaking the M5Stick) and heart (petting it,
 or approving within 5 s). The badges have no motion or touch sensor,
-so those aren't drawn.
+so heart is used for any approval, and nothing triggers dizzy yet.
+Its strip ships with the app (about 0.4 KB) so it is ready for a
+future demo with an accelerometer; the gallery shows it.
+
+Before 2026-11-29 the Tufty had its own blob, drawn from shapes and
+antialiased: gears for busy, `!?` for attention and a party hat for
+celebrate. The Core2 art replaced it because it has more detail and
+is shared with the Core2 Buddy. The shape-drawn version is in git
+history (pull request #20).
 
 ## The pictures
 
-`tools/make_buddy_art.py` draws them from simple shapes (squircles,
-ellipses, lines, polygons) with the standard library and writes
-`apps/claude_buddy/buddy_art/tufty_<state>.png`. Change a shape,
-colour or size there and run it again; `--sheet DIR` also writes
-preview sheets, and `--check` (and a unit test) fails if the PNGs are
-out of date.
+The Core2 frames are copied unchanged into
+`tools/buddy_art_src/blob/`, with their `manifest.json` (palette and
+animation timing). They are by this repo's author, who holds their
+copyright, and are under this repo's MIT licence here
+(build-with-claude itself is Apache-2.0).
 
-They are 96 px square: an orange body, a dark face and white marks,
-antialiased, on a transparent background. The files are about 1 KB
-each, but each takes about 37 KB of RAM once decoded, so the app
-should load only the picture it is showing.
+`tools/make_buddy_art.py` writes, for each state, its frames side by
+side at 32 px as one strip,
+`apps/claude_buddy/buddy_art/tufty_<state>.png`, and every state's
+frame count, frame time and playback order (from the Core2
+`manifest.json`) to `tufty.json`. Standard library only. `--sheet DIR`
+also writes preview sheets at the size they are drawn, and `--check`
+(and a unit test) fails if the files are out of date. To change the
+art, redraw the Core2 frames in build-with-claude (its
+`draw_blob_pet.py`), copy them over and run the tool again.
 
-The size was chosen on the Tufty: 128 px looked too big beside the
-text, and half that too small.
+The app scales the frames up 3× as it draws them, to 96 px, with
+antialiasing off, so every source pixel is a solid 3×3 block. Tried on
+the Tufty on 2026-11-29 beside the earlier pictures that were scaled
+3× on the Mac: they look the same, with antialiasing off or at X4.
+A 32 px frame takes about 4 KB of RAM decoded, so a whole state's strip
+(at most 5 frames, 20 KB) is less than one 96 px picture (37 KB). The
+app keeps only the state on screen loaded. Each frame takes about
+0.75 ms to draw.
+
+The size was chosen on the Tufty with the earlier art: 128 px looked
+too big beside the text, and half that too small. 96 px is also an
+exact 3× of the Core2's 32 px.
 
 ## Not on the Badger
 
@@ -76,7 +104,7 @@ decision, not a bug fix.
 ## Viewing them on a Tufty
 
 1. Install the app as usual (`python3 tools/install.py`, see the
-   README). The pictures go with it; the app doesn't use them yet.
+   README). The pictures go with it.
 2. With the Tufty back in normal mode, run:
 
    ```bash
@@ -84,12 +112,14 @@ decision, not a bug fix.
    ```
 
    It stops whatever the Tufty was running and shows:
-   - **page 1:** all six states side by side, at half size;
-   - **pages 2–7:** each state at full size on the right, beside a
-     title and sample text, roughly as the app would lay it out.
+   - **page 1:** all six states side by side, first frame, at half
+     size;
+   - **pages 2–7:** each state at full size on the right, animated,
+     beside a title and sample text, roughly as the app would lay it
+     out. The gallery animates on battery too.
 
    **DOWN** / **UP** turn pages and **C** stops; the Tufty then
-   restarts. The terminal shows the pictures' size and RAM.
+   restarts. The terminal shows the RAM the frames take.
 
 ## Results
 
@@ -103,8 +133,18 @@ buddy and the text beside it look right. The denied picture was added
 that day, approved from a preview sheet on the Mac, then installed
 with the app.
 
-Not measured: whether loading a picture when the state changes adds a
-noticeable delay or any power draw.
+**Tufty 2350, 2026-11-29**, a test script (not the app): the Core2
+frames drawn 3× from 32 px look the same as pictures scaled on the
+Mac, with antialiasing off or at X4. All 17 frames together took
+69 KB of RAM; drawing one 96 px frame takes about 0.75 ms, and sending
+the screen to the LCD 7.4 ms (which Badgeware does every loop anyway).
+
+**Tufty 2350, 2026-11-29**, the app on USB power, connected to Claude
+Desktop: the animations look good.
+
+Not measured: the power the animation costs on USB (none is spent on
+battery, where it stays still), and whether loading a state's frames
+adds a noticeable delay.
 
 ## Why not claude-desktop-buddy's ASCII pets
 
@@ -143,12 +183,30 @@ adds no repaints of its own:
 | Status with sessions running              | busy      |
 | A prompt, or waiting without one          | attention |
 | Answered: approved                        | celebrate |
-| Answered: denied                          | denied    |
+| Answered: denied                          | idle      |
 | Pair with Claude / Disconnected (framed)  | no buddy  |
 
 Busy starts at 1 running session, not upstream's 3, because the
 title already changes from "Idle" to "Working" there and the counts
 are part of the screen's change key. The state rides at the end of
 the screen tuple (`S_MOOD`) as a passenger; a test checks it never
-changes while the key stays the same. Only the picture on screen is
-loaded (about 37 KB of RAM), when the state changes. Nothing animates.
+changes while the key stays the same. Only the state on screen is
+loaded (at most 20 KB of RAM), when the state changes.
+
+### Animation
+
+Only while the refresh is live: the Tufty on USB power
+(`LIVE_REFRESH`). The painter turns it on in `set_refresh`, and on
+each pass where it has nothing to repaint it asks the view for the
+buddy's next frame (`BuddyView.animate`). When one is due, the view
+clears and redraws only the buddy's 96 px square, never the text, and
+the painter pushes the framebuffer. A frame that repeats in the
+playback order isn't redrawn. A frame never counts as a repaint, so
+it doesn't change what the painter thinks is on screen.
+
+On battery the buddy shows each state's first frame and stays still:
+unplugging is urgent, so the repaint it causes puts the first frame
+back. The Badger never has a live refresh (and has no buddy).
+
+A new state starts at its first frame. A status repaint mid-animation
+keeps the frame on screen, so text updates don't make the buddy jump.

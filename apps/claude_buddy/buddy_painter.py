@@ -22,6 +22,12 @@ The timings come from the badge's profile (buddy_profile.Refresh), per
 power source: the app calls set_refresh() every pass. A live Refresh
 (the Tufty on USB power) has no settle, throttle or hold, and compares
 the whole screen tuple, so the battery and token labels repaint too.
+
+Animation: only while the refresh is live, the view's buddy (the
+Tufty's) moves to its next frame when one is due and nothing else is
+being painted. That redraws only the buddy's square and pushes the
+framebuffer; it never changes what the painter thinks is shown. On
+battery, and always on the Badger, nothing animates.
 """
 
 from buddy_model import S_ACTIONABLE, S_DOC, is_urgent, screen_key
@@ -73,6 +79,7 @@ class Painter:
         self.settle_ms = refresh.settle_ms
         self.status_interval_ms = refresh.status_interval_ms
         self.live = refresh.live
+        self.view.animating = refresh.live
 
     def hold(self, now, ms):
         """Paint nothing for ``ms``. Used after A/B (the profile's
@@ -107,7 +114,16 @@ class Painter:
     # -- per loop -----------------------------------------------------------
 
     def tick(self, scr, now):
-        """Repaint if due. Returns True if it painted."""
+        """Repaint if due, or else show the buddy's next frame if one is
+        due (live refresh only). Returns True if it repainted the
+        screen; a buddy frame alone returns False."""
+        if self._repaint(scr, now):
+            return True
+        if self.live and self.shown_state is not None and not self._busy() and self.view.animate(now):
+            self._present()
+        return False
+
+    def _repaint(self, scr, now):
         self._sync_doc(scr)
         self.page = max(0, min(self.page, self.view.page_count(scr) - 1))
 

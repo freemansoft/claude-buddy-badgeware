@@ -77,3 +77,9 @@ class BuddyProfileTest(unittest.TestCase):
             self.assertTrue(path.startswith("/system/apps/claude_buddy/buddy_art/"), path)
             name = path.rsplit("/", 1)[-1]
             self.assertTrue((ROOT / "apps" / "claude_buddy" / "buddy_art" / name).is_file(), name)
+        self.assertTrue(buddy.timing.startswith("/system/apps/claude_buddy/buddy_art/"))
+        name = buddy.timing.rsplit("/", 1)[-1]
+        self.assertEqual(name, make_buddy_art.timing_name("tufty"))
+        self.assertTrue((ROOT / "apps" / "claude_buddy" / "buddy_art" / name).is_file(), name)
+        # Drawn at a whole multiple of the frame size: square pixels.
+        self.assertEqual((buddy.frame, buddy.size % buddy.frame), (make_buddy_art.SOURCE, 0))
