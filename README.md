@@ -203,12 +203,12 @@ that ships with its firmware, at 18 px for the header and footer, 20 px
 for the body and 24 px for titles. Its pixel fonts were too small to
 read comfortably.
 
-Nothing on screen moves. On the Tufty, a buddy character, an orange
-pixel-art blob, sits on the right of connected screens: asleep with no
-sessions, idle, sweating while Claude works, `!` when a prompt is
-waiting, hearts when you allow one and an "x" when you deny one. One
-still picture per state; see [docs/buddies.md](docs/buddies.md). The Badger has no
-buddy.
+On the Tufty, a buddy character, an orange pixel-art blob, sits on
+the right of connected screens: asleep with no sessions, idle,
+sweating while Claude works, `!` when a prompt is waiting and hearts
+when you allow one. It animates on USB power and stays still on
+battery; nothing else on screen moves. See
+[docs/buddies.md](docs/buddies.md). The Badger has no buddy.
 
 ## Buttons
 

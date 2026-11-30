@@ -16,12 +16,19 @@ class FakeView:
     def __init__(self, pages=1):
         self.pages = pages
         self.draws = []
+        self.animating = False  # set by the painter
+        self.frame_due = False  # what animate() answers
+        self.animate_calls = []
 
     def page_count(self, scr):
         return self.pages
 
     def draw(self, scr, page):
         self.draws.append((scr, page))
+
+    def animate(self, now):
+        self.animate_calls.append(now)
+        return self.frame_due
 
 
 def line(obj):
@@ -55,6 +62,17 @@ class PainterTest(unittest.TestCase):
         self.assertFalse(self.tick(SETTLE - 1))
         self.assertTrue(self.tick(SETTLE))
         self.assertEqual(self.presented, 1)
+
+    def test_eink_never_animates(self):
+        from buddy_profile import BADGER
+
+        for usb in (False, True):
+            self.painter.set_refresh(BADGER.refresh(usb))
+            self.assertFalse(self.view.animating)
+        self.view.frame_due = True
+        for t in range(0, 20000, 100):
+            self.tick(t)
+        self.assertEqual(self.view.animate_calls, [])
 
     def test_no_repaint_without_change(self):
         self.tick(0)
@@ -161,6 +179,31 @@ class LivePainterTest(unittest.TestCase):
         self.setUp_eink()
         self.model.set_battery(80, usb=True)
         self.painter.set_refresh(LIVE_REFRESH)
+
+    def test_buddy_animates_only_while_live(self):
+        from buddy_profile import EINK_REFRESH
+
+        self.assertTrue(self.view.animating)
+        self.assertTrue(self.tick(0))  # the screen itself
+        self.view.frame_due = True
+        for t in (100, 200, 300):
+            self.assertFalse(self.tick(t), t)  # a frame isn't a repaint
+        self.assertEqual(self.presented, 4)  # but it is pushed to the screen
+        self.assertEqual(len(self.view.draws), 1)  # the text wasn't redrawn
+        # Unplugged: no more frames, whatever the view would draw.
+        self.model.set_battery(80, usb=False)
+        self.painter.set_refresh(EINK_REFRESH)
+        self.assertFalse(self.view.animating)
+        calls = len(self.view.animate_calls)
+        for t in range(400, 5000, 100):
+            self.tick(t)
+        self.assertEqual(len(self.view.animate_calls), calls)
+
+    def test_no_frame_before_the_first_paint(self):
+        self.view.frame_due = True
+        self.painter.hold(0, 1000)  # nothing painted yet
+        self.assertFalse(self.tick(0))
+        self.assertEqual(self.view.animate_calls, [])
 
     def test_first_paint_is_immediate(self):
         self.assertTrue(self.tick(0))

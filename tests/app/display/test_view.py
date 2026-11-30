@@ -6,6 +6,7 @@ profiles, fonts and colours, and paging."""
 import builtins
 import types
 import unittest
+from unittest import mock
 
 import support  # noqa: F401 - puts apps/claude_buddy on sys.path
 
@@ -23,7 +24,8 @@ class FakeScreen:
         self.pens = {}  # text -> the pen it was drawn with
         self.font = None
         self.pen = None
-        self.blits = []  # (picture path, where)
+        self.blits = []  # (picture path, frame, where)
+        self.antialias = None
 
     # True: firmware where "[" starts a glyph tag and "[[" is one literal
     # "[". False: firmware that draws brackets as they are (Badgeware
@@ -58,7 +60,7 @@ class FakeScreen:
         self.blits = []
 
     def blit(self, picture, where):
-        self.blits.append((picture.path, where))
+        self.blits.append((picture.path, picture.frame, where))
 
     def rectangle(self, *args):
         self.rects.append(tuple(args))
@@ -89,8 +91,9 @@ def install_badgeware_stubs():
         white="white", black="black", dark_grey="dark_grey", rgb=lambda *a: a
     )
     builtins.badge = types.SimpleNamespace(model="badger")
-    builtins.image = types.SimpleNamespace(OFF=0, load=_load_picture)
+    builtins.image = types.SimpleNamespace(OFF=0, X4=4, load=_load_picture)
     builtins.vec2 = lambda x, y: (x, y)
+    builtins.rect = lambda x, y, w, h: (x, y, w, h)
 
 
 # Buddy pictures the fake image.load() treats as missing; every load.
@@ -98,17 +101,45 @@ MISSING_PICTURES = set()
 LOADED_PICTURES = []
 
 
+class _Strip:
+    """image.load(): a PNG of frames side by side. spritesheet(n, 1)
+    splits it; sprite(i, 0) is frame i."""
+
+    def __init__(self, path):
+        self.path = path
+        self.count = None
+
+    def spritesheet(self, columns, rows):
+        self.count = columns
+        return self
+
+    def sprite(self, column, row):
+        assert 0 <= column < self.count and row == 0, (column, row)
+        return types.SimpleNamespace(path=self.path, frame=column)
+
+
 def _load_picture(path):
     LOADED_PICTURES.append(path)
     if path in MISSING_PICTURES:
         raise OSError(2, "no such file")
-    return types.SimpleNamespace(path=path)
+    return _Strip(path)
 
 
 install_badgeware_stubs()
 
 import buddy_profile
 import buddy_view
+from support import ROOT
+
+_real_load_timing = buddy_view._load_timing
+
+
+def _load_timing(path):
+    # The badge path, read from the repo's copy (tools/make_buddy_art.py).
+    return _real_load_timing(path.replace("/system/apps/claude_buddy", str(ROOT / "apps" / "claude_buddy")))
+
+
+buddy_view._load_timing = _load_timing
 
 
 def make_scr(kind="status", title="Allow Bash?", lines=(), actionable=False,
@@ -420,8 +451,9 @@ class BuddyViewTest(unittest.TestCase):
     def test_picture_on_the_right_of_the_body(self):
         s = self.draw(kind="status", title="Working", mood="busy")
         self.assertEqual(len(s.blits), 1)
-        path, (x, y) = s.blits[0]
+        path, frame, (x, y, w, h) = s.blits[0]
         self.assertEqual(path, "/system/apps/claude_buddy/buddy_art/tufty_busy.png")
+        self.assertEqual((frame, w, h), (0, self.size, self.size))  # first frame, scaled up
         v = self.view
         self.assertEqual(x + self.size, v.body_x + v.body_w)
         self.assertGreaterEqual(y, v.body_top)
@@ -430,7 +462,7 @@ class BuddyViewTest(unittest.TestCase):
     def test_text_stays_left_of_the_picture(self):
         s = self.draw(kind="prompt", title="Allow Bash?", actionable=True,
                       lines=(("w", LONG),), mood="attention")
-        _path, (pic_x, pic_y) = s.blits[0]
+        _path, _frame, (pic_x, pic_y, _w, _h) = s.blits[0]
         for text, x, y in s.drawn:
             if self.view.body_top <= y < pic_y + self.size and y < self.view.bottom_rule - self.view.h_body:
                 self.assertLessEqual(x + s.measure_text(text)[0], pic_x - buddy_view.BUDDY_GAP, text)
@@ -438,7 +470,7 @@ class BuddyViewTest(unittest.TestCase):
     def test_bottom_row_keeps_the_full_width(self):
         s = self.draw(kind="status", lines=(("c", "1 running, 0 waiting"),), tokens="31k today", mood="busy")
         y = max(y for text, _x, y in s.drawn if text.startswith("1 running"))
-        self.assertGreater(y, s.blits[0][1][1] + self.size - 1)  # under the picture
+        self.assertGreater(y, s.blits[0][2][1] + self.size - 1)  # under the picture
         self.assertIn("1 running, 0 waiting, 31k today", [text for text, _x, _y in s.drawn])  # not shortened
 
     def test_no_picture_on_the_pairing_screen(self):
@@ -458,6 +490,99 @@ class BuddyViewTest(unittest.TestCase):
         self.assertEqual(s.blits, [])
         self.assertIn("No sessions", [text for text, _x, _y in s.drawn])
 
+    def timing(self, mood):
+        return self.view._timing[mood]
+
+    def frames_from(self, start, until, step=10):
+        """animate() every ``step`` ms; the frame drawn at each paint."""
+        drawn = []
+        for now in range(start, until, step):
+            before = len(screen.blits)
+            if self.view.animate(now):
+                self.assertEqual(len(screen.blits), before + 1)
+                drawn.append((now, screen.blits[-1][1]))
+        return drawn
+
+    def test_still_unless_animating(self):
+        # The painter turns animation on only for a live refresh (the
+        # Tufty on USB). Otherwise: the first frame, and nothing moves.
+        s = self.draw(kind="status", title="Working", mood="busy")
+        self.assertFalse(self.view.animating)
+        self.assertEqual(self.frames_from(0, 5000), [])
+        self.assertEqual(len(s.blits), 1)
+
+    def test_animates_on_its_own_timing(self):
+        self.view.animating = True
+        self.draw(kind="status", title="Working", mood="busy")
+        t = self.timing("busy")
+        self.assertEqual(t["seq"], [0, 1, 2, 3])
+        drawn = self.frames_from(0, 5 * t["ms"] + 1)
+        self.assertEqual(drawn, [(t["ms"] * i, i % 4) for i in range(1, 6)])  # a frame time after the first call
+
+    def test_redraws_only_the_buddy(self):
+        self.view.animating = True
+        s = self.draw(kind="status", title="Working", lines=(("w", LONG),), mood="busy")
+        drawn, rects = list(s.drawn), list(s.rects)
+        self.frames_from(0, 1000)
+        self.assertEqual(s.drawn, drawn)  # no text drawn again
+        x, y = self.view.buddy_xy
+        self.assertEqual(set(s.rects[len(rects):]), {(x, y, self.size, self.size)})  # only its square cleared
+        self.assertEqual(s.antialias, image.OFF)  # square pixels
+
+    def test_repeated_frames_are_not_redrawn(self):
+        self.view.animating = True
+        self.draw(kind="status", mood="idle")
+        seq, ms = self.timing("idle")["seq"], self.timing("idle")["ms"]
+        drawn = self.frames_from(0, ms * (len(seq) + 1))
+        changes = sum(1 for a, b in zip(seq, seq[1:] + seq[:1], strict=True) if a != b)
+        self.assertEqual(len(drawn), changes)
+        self.assertTrue(all(frame != previous for (_t, frame), (_u, previous) in zip(drawn[1:], drawn, strict=False)))
+
+    def test_new_mood_starts_at_its_first_frame(self):
+        self.view.animating = True
+        self.draw(kind="status", title="Working", mood="busy")
+        self.frames_from(0, 1000)
+        s = self.draw(kind="prompt", title="Allow Bash?", actionable=True, mood="attention")
+        self.assertEqual(s.blits[-1][:2], (buddy_profile.TUFTY.buddy.path.format("attention"), 0))
+
+    def test_full_redraw_keeps_the_current_frame(self):
+        # A status repaint mid-animation shouldn't jump back to frame 0.
+        self.view.animating = True
+        self.draw(kind="status", title="Working", mood="busy")
+        drawn = self.frames_from(0, 2 * self.timing("busy")["ms"] + 1)
+        s = self.draw(kind="status", title="Working", lines=(("w", "more"),), mood="busy")
+        self.assertEqual(s.blits[-1][1], drawn[-1][1])
+
+    def test_on_battery_the_next_repaint_shows_the_first_frame(self):
+        self.view.animating = True
+        self.draw(kind="status", title="Working", mood="busy")
+        self.assertTrue(self.frames_from(0, 1000))
+        self.view.animating = False  # unplugged: the painter repaints
+        s = self.draw(kind="status", title="Working", mood="busy")
+        self.assertEqual(s.blits[-1][1], 0)
+
+    def test_no_frames_on_the_pairing_screen(self):
+        self.view.animating = True
+        self.draw(kind="status", title="Working", mood="busy")
+        s = self.draw(kind="pair", title="Pair with Claude", lines=(("w", "Connect"),))
+        self.assertEqual(self.frames_from(0, 5000), [])
+        self.assertEqual(s.blits, [])
+
+    def test_one_strip_per_state(self):
+        # Each state's frames come from one picture, split by its timing.
+        for mood in ("sleep", "idle", "busy", "attention", "celebrate"):
+            self.draw(kind="status", mood=mood)
+            self.assertEqual(self.view._art[1].count, self.timing(mood)["frames"], mood)
+
+    def test_missing_timing_shows_one_still_frame(self):
+        with mock.patch.object(buddy_view, "_load_timing", lambda _path: {}):
+            view = buddy_view.BuddyView(buddy_profile.TUFTY)
+        view.animating = True
+        builtins.screen = FakeScreen()
+        view.draw(make_scr(kind="status", mood="busy"))
+        self.assertEqual(screen.blits[-1][1], 0)
+        self.assertFalse(any(view.animate(now) for now in range(0, 5000, 10)))
+
     def test_badger_draws_no_buddy_and_the_same_screen(self):
         # The Badger's profile has no buddy: whatever the mood, its
         # screen is drawn exactly as without one, and nothing is loaded.
@@ -471,6 +596,8 @@ class BuddyViewTest(unittest.TestCase):
                                  lines=(("w", LONG),), mood=mood))
             self.assertEqual(screen.blits, [])
             drawn.append((screen.drawn, screen.rects))
+            badger.animating = True  # never set on the Badger; and even so
+            self.assertFalse(any(badger.animate(now) for now in range(0, 5000, 10)))
         self.assertEqual(drawn[0], drawn[1])
         self.assertEqual(LOADED_PICTURES, [])
 

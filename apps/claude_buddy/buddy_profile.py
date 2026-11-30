@@ -80,12 +80,22 @@ class Backlight:
 
 
 class Buddy:
-    """The buddy character: one still picture per state, ``size``
-    pixels square, at ``path`` with the state's name in place of {}
-    (drawn by tools/make_buddy_art.py; see docs/buddies.md)."""
+    """The buddy character (tools/make_buddy_art.py; docs/buddies.md).
 
-    def __init__(self, path, size):
+    - ``path``: one PNG per state, the state's name in place of {}:
+      its animation frames side by side, each ``frame`` pixels square.
+    - ``timing``: a JSON file of each state's frame count, frame time
+      and playback order.
+    - ``size``: how big it is drawn on screen, pixels square (a whole
+      multiple of ``frame``, so the pixels stay crisp).
+
+    It animates only while the refresh is live (the Tufty on USB);
+    otherwise it shows each state's first frame, still."""
+
+    def __init__(self, path, timing, frame, size):
         self.path = path
+        self.timing = timing
+        self.frame = frame
         self.size = size
 
 
@@ -183,8 +193,13 @@ TUFTY = Profile(
     # redraw costs power.
     refresh_usb=LIVE_REFRESH,
     refresh_battery=EINK_REFRESH,
-    # The orange blob, 96 px, from tools/make_buddy_art.py.
-    buddy=Buddy("/system/apps/claude_buddy/buddy_art/tufty_{}.png", 96),
+    # The orange pixel-art blob: 32 px frames drawn 3x at 96 px.
+    buddy=Buddy(
+        "/system/apps/claude_buddy/buddy_art/tufty_{}.png",
+        "/system/apps/claude_buddy/buddy_art/tufty.json",
+        frame=32,
+        size=96,
+    ),
 )
 
 PROFILES = {"badger": BADGER, "tufty": TUFTY}

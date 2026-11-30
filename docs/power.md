@@ -98,6 +98,11 @@ How much they save on the Tufty is unmeasured: the backlight is on and
 Badgeware sends a frame every loop either way, but each redraw also
 lays out the MonaSans text.
 
+The Tufty's buddy animates on USB power only. Each frame redraws just
+its 96 px square (about 0.75 ms) every 150–650 ms, and never the text;
+on battery it stays still, so battery life is unchanged (see
+[buddies.md](buddies.md#animation)).
+
 ## Tufty backlight
 
 The Tufty's LCD and backlight are on the whole time the app runs, and
