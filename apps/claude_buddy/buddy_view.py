@@ -42,6 +42,17 @@ from buddy_model import (
     WRAP,
 )
 
+try:  # MicroPython
+    from time import ticks_add, ticks_diff
+except ImportError:  # CPython (tests)
+
+    def ticks_add(a, b):
+        return a + b
+
+    def ticks_diff(a, b):
+        return a - b
+
+
 PAD = 4
 # The not-connected screens ("Pair with Claude", "Disconnected") draw a
 # thick frame around the content area, so they can't be mistaken for a
@@ -168,6 +179,20 @@ def _face(choices):
     return Face(font.sins, 0, _height(font.sins))
 
 
+def _load_timing(path):
+    """The buddy's {state: {"frames", "ms", "seq"}} (from
+    tools/make_buddy_art.py), or {} if it can't be read: then each
+    state shows one still frame."""
+    try:
+        import json
+
+        with open(path) as f:
+            return json.load(f)
+    except Exception as e:  # noqa: BLE001
+        print("claude_buddy: buddy timing not loaded:", e)
+        return {}
+
+
 def _color(spec):
     """A ``color`` attribute name ("white") or an (r, g, b) tuple."""
     return getattr(color, spec) if isinstance(spec, str) else color.rgb(*spec)
@@ -233,14 +258,26 @@ class BuddyView:
         # page marker) keeps the full width, under the picture.
         self.buddy = profile.buddy
         self.buddy_area = None
+        self._timing = {}
         if self.buddy is not None:
+            size = self.buddy.size
             self.buddy_area = (
                 self.body_x,
-                self.body_w - self.buddy.size - BUDDY_GAP,
+                self.body_w - size - BUDDY_GAP,
                 self.body_top,
                 self.body_bottom,
             )
-        self._art = (None, None)  # (mood, picture): only the one on screen
+            # Right of the body, centred in the height above the bottom row.
+            top, bottom = self.body_top, self.body_bottom - self.h_body
+            self.buddy_xy = (self.body_x + self.body_w - size, top + max(0, (bottom - top - size) // 2))
+            self._timing = _load_timing(self.buddy.timing)
+        # Animation: on only while the refresh is live (the painter sets
+        # it; the Tufty on USB). Otherwise each state's first frame.
+        self.animating = False
+        self._art = (None, None)  # (mood, frames): only the one on screen
+        self._buddy_shown = False
+        self._step = 0
+        self._next_ms = None
         self._layout_key = None
         self._layout_value = None
 
@@ -338,8 +375,9 @@ class BuddyView:
             self._draw_frame()
         bottom_area = self.plain_area if area is self.buddy_area else area
         self._draw_body(scr[S_TITLE], scr[S_LINES], scr[S_TOKENS], page, area, bottom_area)
-        if area is self.buddy_area:
-            self._draw_buddy(scr[S_MOOD])
+        self._buddy_shown = area is self.buddy_area and self._sheet(scr[S_MOOD]) is not None
+        if self._buddy_shown:
+            self._draw_buddy()
         self._draw_footer(scr[S_ACTIONABLE], scr[S_KIND])
 
     def _area(self, scr):
@@ -352,29 +390,71 @@ class BuddyView:
             return self.buddy_area
         return self.plain_area
 
-    def _picture(self, mood):
-        """The buddy picture for ``mood``, loaded when the mood changes.
-        Only one is kept: each takes about 37 KB of RAM decoded. None if
-        it can't be loaded (then the column stays empty)."""
+    def _sheet(self, mood):
+        """The frames of ``mood``, loaded when the mood changes (which
+        also restarts its animation). Only one state's are kept: a
+        32 px frame takes about 4 KB of RAM decoded, at most 5 frames.
+        None if they can't be loaded (then the column stays empty)."""
         if self._art[0] != mood:
+            self._art = (mood, None)
+            self._step = 0
+            self._next_ms = None
             try:
-                art = image.load(self.buddy.path.format(mood))
+                count = self._timing.get(mood, {}).get("frames", 1)
+                self._art = (mood, image.load(self.buddy.path.format(mood)).spritesheet(count, 1))
             except Exception as e:  # noqa: BLE001
                 print("claude_buddy: buddy picture", mood, "not loaded:", e)
-                art = None
-            self._art = (mood, art)
         return self._art[1]
 
-    def _draw_buddy(self, mood):
-        """The picture at the right of the body, centred in the height
-        above the bottom row."""
-        art = self._picture(mood)
-        if art is None:
-            return
+    def _seq(self):
+        """The playback order of the mood on screen (frame indexes)."""
+        return self._timing.get(self._art[0], {}).get("seq") or [0]
+
+    def _frame(self):
+        seq = self._seq()
+        return seq[self._step % len(seq)] if self.animating else seq[0]
+
+    def _draw_buddy(self):
+        """The current frame, scaled up to the buddy's size. Antialiasing
+        stays off (draw() turns it off), so the pixels stay square."""
         size = self.buddy.size
-        x = self.body_x + self.body_w - size
-        top, bottom = self.body_top, self.body_bottom - self.h_body
-        screen.blit(art, vec2(x, top + max(0, (bottom - top - size) // 2)))
+        x, y = self.buddy_xy
+        screen.blit(self._art[1].sprite(self._frame(), 0), rect(x, y, size, size))
+
+    def animate(self, now):
+        """Show the buddy's next frame if it is due. Redraws only the
+        buddy's square, never the text; returns True if it drew, and the
+        caller then pushes the framebuffer to the screen. Does nothing
+        unless ``animating`` (the painter turns it on only for a live
+        refresh, the Tufty on USB) and a buddy with more than one frame
+        in its playback order is on screen. Frames that repeat in the
+        order aren't redrawn."""
+        if not (self.animating and self._buddy_shown):
+            return False
+        seq = self._seq()
+        ms = self._timing.get(self._art[0], {}).get("ms", 0)
+        if len(seq) < 2 or ms <= 0:
+            return False
+        if self._next_ms is None:
+            self._next_ms = ticks_add(now, ms)
+            return False
+        if ticks_diff(now, self._next_ms) < 0:
+            return False
+        self._next_ms = ticks_add(now, ms)
+        before = self._frame()
+        self._step = (self._step + 1) % len(seq)
+        if self._frame() == before:
+            return False
+        try:
+            screen.antialias = image.OFF
+        except Exception:  # noqa: BLE001, S110
+            pass
+        size = self.buddy.size
+        x, y = self.buddy_xy
+        screen.pen = self.theme.bg
+        screen.rectangle(x, y, size, size)
+        self._draw_buddy()
+        return True
 
     def _draw_frame(self):
         """A FRAME_W-thick box inset from the dividers and screen

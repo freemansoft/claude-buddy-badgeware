@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the buddy's pictures: one still PNG per state, for the Tufty.
+"""Make the buddy's pictures for the Tufty: one strip of frames per state.
 
     python3 tools/make_buddy_art.py            write apps/claude_buddy/buddy_art/
     python3 tools/make_buddy_art.py --check    fail if those files are out of date
@@ -8,20 +8,24 @@
 
 The buddy is the Core2 Buddy's "blob" pet from
 moremas/build-with-claude, by this repo's author: 32x32 pixel-art
-frames, copied unchanged into tools/buddy_art_src/blob/ and under this repo's MIT licence. This
-picks one frame per state and scales it up 3x, pixel for pixel, to the
-Tufty's 96 px:
+frames, copied unchanged into tools/buddy_art_src/blob/ and under this
+repo's MIT licence. For each state this writes the Core2 animation's frames side by side, at 32 px,
+as apps/claude_buddy/buddy_art/tufty_<state>.png, and their timing
+(frame count, frame time, playback order, from the Core2 manifest.json)
+to tufty.json. The app scales them up 3x as it draws them, and
+animates them only on USB power (docs/buddies.md):
 
-    sleep      sleep_0     eyes closed, "z" above
-    idle       idle_0      round eyes, small smile
-    busy       busy_0      a sweat drop, the antenna spark bright
-    attention  attention_0 wide eyes, "o" mouth, "!" beside
-    celebrate  heart_1     happy eyes, grin, hearts
-    denied     (new)       flat eyes, straight mouth, an "x" beside:
-                           noted, not sad
+    sleep      sleep       eyes closed, a "z" drifting up
+    idle       idle        round eyes, small smile, blinks and glances
+    busy       busy        a sweat drop, the antenna spark flickering
+    attention  attention   wide eyes, "o" mouth, a "!" beside
+    celebrate  heart       happy eyes, grin, hearts rising
+    dizzy      dizzy       x eyes, wavy mouth, swaying, stars circling;
+                           nothing triggers it yet (no motion sensor),
+                           kept for an accelerometer demo
 
-The Core2 pet has no denied frame; it is drawn here from idle_2 (whose
-eyes are already flat lines), in the pet's own palette.
+A deny shows idle: a denied picture was tried and dropped, because the
+answered screen never lasts long enough to see it.
 
 Only the Tufty has a buddy (BADGES). The Badger's e-ink has none; see
 docs/buddies.md for why. Pixels outside the blob stay transparent, so
@@ -31,6 +35,7 @@ Standard library only (zlib + struct), like tools/make_icon.py.
 """
 
 import argparse
+import json
 import struct
 import sys
 import zlib
@@ -39,28 +44,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "buddy_art_src" / "blob"
 OUT = ROOT / "apps" / "claude_buddy" / "buddy_art"
-STATES = ("sleep", "idle", "busy", "attention", "celebrate", "denied")
+STATES = ("sleep", "idle", "busy", "attention", "celebrate", "dizzy")
 SOURCE = 32  # the Core2 frames' size
 
-# The Core2 frame for each state; denied is drawn by denied().
-FRAMES = {
-    "sleep": "sleep_0.png",
-    "idle": "idle_0.png",
-    "busy": "busy_0.png",
-    "attention": "attention_0.png",
-    "celebrate": "heart_1.png",
+# The Core2 animation (manifest.json state) for each state.
+ANIMATIONS = {
+    "sleep": "sleep",
+    "idle": "idle",
+    "busy": "busy",
+    "attention": "attention",
+    "celebrate": "heart",
+    "dizzy": "dizzy",
 }
 
-# Per badge with a buddy: picture size in pixels, a whole multiple of
-# SOURCE. The Badger has none (docs/buddies.md).
+# Per badge with a buddy: the size it is drawn at on screen, a whole
+# multiple of SOURCE. The Badger has none (docs/buddies.md).
 BADGES = {"tufty": {"size": 96}}
-
-# Colours from the Core2 pet's palette (its manifest.json).
-OUTLINE = (0x6E, 0x2F, 0x1E, 255)
-BODY = (0xD9, 0x77, 0x57, 255)
-INK = (0x1A, 0x11, 0x10, 255)  # eyes and mouth
-SOFT = (0xC9, 0xD6, 0xFF, 255)  # its sleep "z"; neutral for the "x"
-
 
 # -- PNG ---------------------------------------------------------------------------
 
@@ -129,27 +128,37 @@ def source(name):
     return read_png((SRC / name).read_bytes())
 
 
-def denied():
-    """idle_2 (flat eyes) with a straight mouth and an "x" where
-    attention's "!" is."""
-    rows = [list(row) for row in source("idle_2.png")]
-    for x, y in ((14, 22), (17, 22), (15, 23), (16, 23)):  # the smile
-        rows[y][x] = BODY
-    for x in range(14, 18):
-        rows[22][x] = INK
-    for i in range(5):
-        rows[3 + i][2 + i] = SOFT
-        rows[3 + i][6 - i] = SOFT
-    return rows
+def manifest():
+    return json.loads((SRC / "manifest.json").read_text())
 
 
-def frame(state):
-    """The 32x32 frame for ``state``."""
-    if state == "denied":
-        return denied()
-    if state not in FRAMES:
+def frames(state):
+    """The 32x32 frames for ``state``, in strip order."""
+    if state not in ANIMATIONS:
         raise ValueError("unknown state: {}".format(state))
-    return source(FRAMES[state])
+    return [source(name) for name in manifest()["states"][ANIMATIONS[state]]["frames"]]
+
+
+def frame(state, index=0):
+    """One 32x32 frame of ``state``."""
+    return frames(state)[index]
+
+
+def timing():
+    """{state: {"frames": n, "ms": frame time, "seq": playback order}}.
+    A state with one entry in "seq" doesn't animate."""
+    states = manifest()["states"]
+    out = {}
+    for state in STATES:
+        spec = states[ANIMATIONS[state]]
+        out[state] = {"frames": len(spec["frames"]), "ms": spec["frame_ms"], "seq": spec["seq"]}
+    return out
+
+
+def strip(state):
+    """The frames of ``state`` side by side, as one image."""
+    images = frames(state)
+    return [sum((image[y] for image in images), []) for y in range(SOURCE)]
 
 
 def scale(rows, k):
@@ -157,13 +166,18 @@ def scale(rows, k):
     return [[pixel for pixel in row for _ in range(k)] for row in rows for _ in range(k)]
 
 
-def render(state, badge):
-    """Rows of (r, g, b, a) for ``state`` on ``badge``."""
-    return scale(frame(state), BADGES[badge]["size"] // SOURCE)
+def render(state, badge, index=0):
+    """Rows of (r, g, b, a) for one frame of ``state`` as ``badge``
+    shows it on screen: scaled up, pixel for pixel. For previews."""
+    return scale(frame(state, index), BADGES[badge]["size"] // SOURCE)
 
 
 def filename(badge, state):
     return "{}_{}.png".format(badge, state)
+
+
+def timing_name(badge):
+    return "{}.json".format(badge)
 
 
 def sheet(images, background, gap=16):
@@ -184,8 +198,14 @@ def sheet(images, background, gap=16):
 
 
 def build():
-    """{file name: PNG bytes} for every badge and state."""
-    return {filename(badge, state): png(render(state, badge)) for badge in BADGES for state in STATES}
+    """{file name: bytes}: a PNG strip per badge and state, and a
+    timing file per badge."""
+    files = {}
+    for badge in BADGES:
+        for state in STATES:
+            files[filename(badge, state)] = png(strip(state))
+        files[timing_name(badge)] = (json.dumps(timing(), sort_keys=True) + "\n").encode()
+    return files
 
 
 def main():
@@ -205,13 +225,16 @@ def main():
     OUT.mkdir(exist_ok=True)
     for name, data in files.items():
         (OUT / name).write_bytes(data)
-    print("Wrote {} images to {}".format(len(files), OUT.relative_to(ROOT)))
+    print("Wrote {} files to {}".format(len(files), OUT.relative_to(ROOT)))
     if args.sheet:
         folder = Path(args.sheet)
         folder.mkdir(parents=True, exist_ok=True)
         for badge, background in (("tufty", (0x14, 0x1E, 0x28)),):  # the Tufty's background
             images = [render(state, badge) for state in STATES]
             (folder / "sheet_{}.png".format(badge)).write_bytes(png(sheet(images, background)))
+            for state in STATES:  # every frame of each state
+                images = [render(state, badge, i) for i in range(len(frames(state)))]
+                (folder / "sheet_{}_{}.png".format(badge, state)).write_bytes(png(sheet(images, background)))
         print("Wrote preview sheets to", folder)
 
 
