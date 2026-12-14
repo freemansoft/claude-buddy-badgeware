@@ -23,14 +23,16 @@ power source: the app calls set_refresh() every pass. A live Refresh
 (the Tufty on USB power) has no settle, throttle or hold, and compares
 the whole screen tuple, so the battery and token labels repaint too.
 
-Animation: only while the refresh is live, the view's buddy (the
-Tufty's) moves to its next frame when one is due and nothing else is
-being painted. That redraws only the buddy's square and pushes the
+Animation: while the refresh is live, the view's buddy (the Tufty's)
+moves to its next frame when one is due and nothing else is being
+painted. That redraws only the buddy's square and pushes the
 framebuffer; it never changes what the painter thinks is shown. On
-battery, and always on the Badger, nothing animates.
+battery the buddy animates only while the screen shows it dizzy after
+a shake (S_DIZZY: 3 s at most). The Badger never animates (it has no
+buddy, and never gets a shake).
 """
 
-from buddy_model import S_ACTIONABLE, S_DOC, is_urgent, screen_key
+from buddy_model import S_ACTIONABLE, S_DIZZY, S_DOC, is_urgent, screen_key
 
 try:  # MicroPython
     from time import ticks_add, ticks_diff
@@ -79,7 +81,7 @@ class Painter:
         self.settle_ms = refresh.settle_ms
         self.status_interval_ms = refresh.status_interval_ms
         self.live = refresh.live
-        self.view.animating = refresh.live
+        self.view.animating = self._animating()
 
     def hold(self, now, ms):
         """Paint nothing for ``ms``. Used after A/B (the profile's
@@ -115,13 +117,20 @@ class Painter:
 
     def tick(self, scr, now):
         """Repaint if due, or else show the buddy's next frame if one is
-        due (live refresh only). Returns True if it repainted the
-        screen; a buddy frame alone returns False."""
-        if self._repaint(scr, now):
+        due (a live refresh, or a dizzy buddy on screen). Returns True if
+        it repainted the screen; a buddy frame alone returns False."""
+        repainted = self._repaint(scr, now)
+        self.view.animating = self._animating()
+        if repainted:
             return True
-        if self.live and self.shown_state is not None and not self._busy() and self.view.animate(now):
+        if self.view.animating and self.shown_state is not None and not self._busy() and self.view.animate(now):
             self._present()
         return False
+
+    def _animating(self):
+        """The buddy moves while the refresh is live, or while the screen
+        shows it dizzy (on battery too: it lasts 3 s at most)."""
+        return self.live or (self.shown_scr is not None and bool(self.shown_scr[S_DIZZY]))
 
     def _repaint(self, scr, now):
         self._sync_doc(scr)

@@ -9,6 +9,10 @@ prompts with the badge buttons.
     C        Exit to the Badgeware menu (HOME also works)
     UP/DOWN  Page through a long prompt or Claude's latest reply
 
+With Pimoroni's Multi-Sensor Stick on a Tufty's I2C port, a shake makes
+the buddy dizzy (buddy_shake), on USB power or battery. Without the
+stick the app runs as before.
+
 Everything that differs between the badges (display mode, fonts,
 colours, backlight, refresh timings, Badgeware loop quirks) is in the
 badge's profile (buddy_profile), chosen once below from badge.model.
@@ -36,6 +40,7 @@ from buddy_model import ATTENTION_KINDS, S_KIND, BuddyModel, is_urgent  # noqa: 
 from buddy_painter import Painter  # noqa: E402
 from buddy_profile import PROFILES  # noqa: E402
 from buddy_rxlog import RxLog  # noqa: E402
+from buddy_shake import open_shaker  # noqa: E402
 from buddy_view import BuddyView  # noqa: E402
 
 # -- tuning -----------------------------------------------------------------
@@ -222,6 +227,13 @@ rx_log = RxLog()
 if rx_log.enabled:
     print("claude_buddy: rx log ->", rx_log.path)
 
+# The optional Multi-Sensor Stick, looked for once at start-up (plugged
+# in later, it's found the next time the app opens). None without one,
+# and on a badge without a buddy (the profile's shake).
+shaker = open_shaker() if profile.shake else None
+if shaker is not None:
+    print("claude_buddy: Multi-Sensor Stick found: shake for a dizzy buddy")
+
 lights = CaseLights(
     _caselights,
     level=BLINK_LEVEL,
@@ -292,7 +304,9 @@ def update():
        we use its reading (see _RUN_POLLS); a second poll would lose
        every press.
     1. Power: USB presence every pass, the battery ADC every
-       BATTERY_POLL_MS.
+       BATTERY_POLL_MS. Then the Multi-Sensor Stick, if there is one:
+       one accelerometer read per pass on USB; on battery only while
+       the badge moves, else its wake flag every 100 ms (buddy_shake).
     2. BLE: handle received lines (replies go straight back), connects
        and disconnects; drop a link silent for DEAD_LINK_MS; keep
        advertising while unconnected; flush the receive log.
@@ -322,6 +336,12 @@ def update():
     painter.set_refresh(refresh)
     model.no_sessions_delay_ms = refresh.no_sessions_delay_ms
     model.exact_tokens = refresh.live
+    # Shake: dizzy is in the screen key and urgent, so it shows within
+    # the settle delay and wakes a dimmed backlight. On battery the stick
+    # is read only while the badge moves (Shaker.poll).
+    if shaker is not None:
+        shaker.poll(now, model.on_usb)
+        model.dizzy = shaker.dizzy(now)
 
     for kind, payload in ble.poll():
         if kind == "line":

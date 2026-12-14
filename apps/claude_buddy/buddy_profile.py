@@ -89,8 +89,9 @@ class Buddy:
     - ``size``: how big it is drawn on screen, pixels square (a whole
       multiple of ``frame``, so the pixels stay crisp).
 
-    It animates only while the refresh is live (the Tufty on USB);
-    otherwise it shows each state's first frame, still."""
+    It animates while the refresh is live (the Tufty on USB), and on
+    battery only while dizzy after a shake; otherwise it shows each
+    state's first frame, still."""
 
     def __init__(self, path, timing, frame, size):
         self.path = path
@@ -119,6 +120,8 @@ class Profile:
       source.
     - ``buddy``: a Buddy drawn on the right of connected screens, or
       None for no buddy (the Badger: docs/buddies.md).
+    - ``shake``: look for a Multi-Sensor Stick at start-up, so a shake
+      makes the buddy dizzy (buddy_shake). Only with a buddy.
     """
 
     def __init__(
@@ -134,6 +137,7 @@ class Profile:
         refresh_usb,
         refresh_battery,
         buddy=None,
+        shake=False,
     ):
         self.model = model
         self.mode = mode
@@ -146,6 +150,7 @@ class Profile:
         self.refresh_usb = refresh_usb
         self.refresh_battery = refresh_battery
         self.buddy = buddy
+        self.shake = shake and buddy is not None
 
     def refresh(self, on_usb):
         return self.refresh_usb if on_usb else self.refresh_battery
@@ -200,6 +205,8 @@ TUFTY = Profile(
         frame=32,
         size=96,
     ),
+    # With a Multi-Sensor Stick, a shake makes the buddy dizzy.
+    shake=True,
 )
 
 PROFILES = {"badger": BADGER, "tufty": TUFTY}

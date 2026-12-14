@@ -95,9 +95,8 @@ class ArtTest(unittest.TestCase):
             for name in art.manifest()["states"][art.ANIMATIONS[state]]["frames"]:
                 self.assertTrue((art.SRC / name).is_file(), name)
 
-    def test_dizzy_is_drawn_for_later(self):
-        # No motion sensor yet, so the app never shows it; kept for an
-        # accelerometer demo.
+    def test_dizzy_is_drawn(self):
+        # Shown after a shake, with the Multi-Sensor Stick (buddy_shake).
         self.assertIn("dizzy", art.STATES)
         self.assertEqual(self.timing["dizzy"]["frames"], 4)
 

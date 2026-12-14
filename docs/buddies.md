@@ -1,7 +1,8 @@
 # The buddy character
 
 A small orange pixel-art blob on the Tufty that shows what Claude is
-doing, animated on USB power and still on battery. Anthropic's
+doing, animated on USB power and still on battery (except when dizzy
+after a shake). Anthropic's
 reference device shows an animated pet; this is the badge's own take
 on that. **The Badger has
 no buddy** (see [Not on the Badger](#not-on-the-badger)).
@@ -11,7 +12,10 @@ no buddy** (see [Not on the Badger](#not-on-the-badger)).
 pictures with the gallery tool on 2026-11-23, the app on 2026-11-24
 (see [Results](#results)). On 2026-11-29 the pictures were replaced by
 the Core2 Buddy's pixel-art blob, and it was animated; that was
-checked in the app on a Tufty the same day.
+checked in the app on a Tufty the same day. On 2026-12-08 a shake
+started to make it dizzy, with the optional Multi-Sensor Stick (see
+[Shake](#shake)): tried on a Tufty on USB power that day, not yet on
+battery.
 
 ## The character
 
@@ -38,10 +42,10 @@ added on 2026-11-24 and dropped on 2026-11-29: the answered screen
 never lasts long enough to see it.
 
 Upstream also has dizzy (shaking the M5Stick) and heart (petting it,
-or approving within 5 s). The badges have no motion or touch sensor,
-so heart is used for any approval, and nothing triggers dizzy yet.
-Its strip ships with the app (about 0.4 KB) so it is ready for a
-future demo with an accelerometer; the gallery shows it.
+or approving within 5 s). The badges have no touch sensor, so heart is
+used for any approval. They have no motion sensor either, but
+Pimoroni's Multi-Sensor Stick adds one, and with it a shake makes the
+Tufty's buddy dizzy (see [Shake](#shake)).
 
 Before 2026-11-29 the Tufty had its own blob, drawn from shapes and
 antialiased: gears for busy, `!?` for attention and a party hat for
@@ -184,6 +188,7 @@ adds no repaints of its own:
 | A prompt, or waiting without one          | attention |
 | Answered: approved                        | celebrate |
 | Answered: denied                          | idle      |
+| Shaken (Multi-Sensor Stick)               | dizzy     |
 | Pair with Claude / Disconnected (framed)  | no buddy  |
 
 Busy starts at 1 running session, not upstream's 3, because the
@@ -195,8 +200,9 @@ loaded (at most 20 KB of RAM), when the state changes.
 
 ### Animation
 
-Only while the refresh is live: the Tufty on USB power
-(`LIVE_REFRESH`). The painter turns it on in `set_refresh`, and on
+While the refresh is live: the Tufty on USB power (`LIVE_REFRESH`).
+On battery, only while the buddy is dizzy after a shake (3 s at most,
+see [Shake](#shake)). The painter decides in `_animating`, and on
 each pass where it has nothing to repaint it asks the view for the
 buddy's next frame (`BuddyView.animate`). When one is due, the view
 clears and redraws only the buddy's 96 px square, never the text, and
@@ -204,9 +210,85 @@ the painter pushes the framebuffer. A frame that repeats in the
 playback order isn't redrawn. A frame never counts as a repaint, so
 it doesn't change what the painter thinks is on screen.
 
-On battery the buddy shows each state's first frame and stays still:
-unplugging is urgent, so the repaint it causes puts the first frame
-back. The Badger never has a live refresh (and has no buddy).
+On battery the buddy otherwise shows each state's first frame and
+stays still: unplugging is urgent, so the repaint it causes puts the
+first frame back. The Badger never has a live refresh (and has no
+buddy).
 
 A new state starts at its first frame. A status repaint mid-animation
 keeps the frame on screen, so text updates don't make the buddy jump.
+
+### Shake
+
+With Pimoroni's Multi-Sensor Stick in the Tufty's I2C (Qw/ST) port, a
+shake makes the buddy dizzy, over whatever state the screen would
+show, on every connected screen. It stays dizzy until the badge has
+been held still for 0.3 s, or for 3 s at most, then goes back to the
+screen's own state. Only the picture changes: the text stays.
+
+`apps/claude_buddy/buddy_shake.py` copies the Dice Roller's shake
+rules and numbers
+([dice-badgeware](https://github.com/freemansoft/dice-badgeware)
+`game/shake.py`, `devices/motion.py`), so a shake feels the same in
+both apps; there it rolls the dice, here the buddy's dizzy lasts as
+long as the dice's tumble:
+
+- the stick's LSM6DS3 at I2C address `0x6A`: the accelerometer at 104
+  readings a second in high-performance mode, ±8 g, read once per loop
+  pass; the gyro is turned off;
+- a shake is 3 swings of 2 g or more within 600 ms, after 300 ms
+  still (within 0.3 g of 1 g); one long shove is one swing;
+- after a shake, the next needs the same stillness first;
+- a drop (under 0.3 g for 80 ms) blocks swings until 1 s after it, so
+  the landing and bounces can't fake a shake.
+
+The stick is optional. The app looks for it once, at start-up, only on
+a badge whose profile sets `shake` (the Tufty: the Badger has no
+buddy). No stick, no I2C or another chip at the address means no
+shaking, and the app runs as before. If the stick stops answering (it
+was unplugged), the app stops reading it until it next opens.
+
+Dizzy is a field of the screen key (`S_DIZZY`) and an urgent change,
+so going dizzy and coming out of it repaint within the settle delay on
+both power sources (at once on USB, 300 ms on battery), and wake a
+dimmed backlight. Not on the pairing screens, which have no buddy.
+
+**On battery** the stick is read in full only while the badge moves:
+
+- after 1 s still (and not dizzy), the app turns the accelerometer
+  down to 26 readings a second in low-power mode, and turns on the
+  chip's own wake-up detection: a change of 0.5 g or more between two
+  of its readings, on any axis, sets a flag that stays set until read;
+- the app then reads only that flag, one byte every 100 ms;
+- once it is set, the app turns the accelerometer back to 104 readings
+  a second and reads it every pass again;
+- the stillness before watching still counts, so a shake right after
+  waking is recognised; but the swing that woke the chip can be over
+  before the first full reading, so a shake on battery can take one
+  more swing than on USB.
+
+On USB the stick is always read every pass, exactly as the dice do.
+The wake-up settings (`CTRL6_C`, `TAP_CFG`, `WAKE_UP_THS`,
+`WAKE_UP_DUR`, `WAKE_UP_SRC`) come from ST's LSM6DS3 and LSM6DS3TR-C
+datasheets; the register addresses match Pimoroni's driver in
+`vendor/tufty2350/modules/common/lsm6ds3.py`. The stick tried on
+2026-12-08 has the LSM6DS3TR-C (`WHO_AM_I` `0x6A`).
+
+How long dizzy lasts is the dice's tumble, not the Core2 Buddy's
+own timing, which wasn't checked.
+
+**Tried on a Tufty, 2026-12-08:**
+
+- **The app on USB power:** a shake made the buddy dizzy.
+- **Battery watching**, in a test script that ran `buddy_shake` as if
+  on battery (on USB, so it could log): it went to watching about 1 s
+  after the badge was set down, and the chip's wake-up flag worked
+  without its interrupt pin connected. In four rounds of shaking it
+  woke every time and recognised the shake 0.2–1.3 s after waking, then
+  went back to watching about 0.7 s after dizzy ended. Dizzy lasted
+  0.7–2 s, ending when the badge was held still.
+
+Not yet tried: the app itself unplugged (the dizzy repaint, animation
+and backlight wake on battery), and the power it saves, which isn't
+measured. The host tests feed the rules made-up readings and a fake
+I2C bus.

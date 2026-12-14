@@ -107,14 +107,18 @@ S_DOC = 8
 # USB power present. In the key and urgent, so plugging in or unplugging
 # shows within the settle delay (one e-ink refresh each time).
 S_ON_USB = 9
-KEY_LEN = 10
-S_BATTERY = 10
-S_TOKENS = 11
+# The buddy is dizzy after a shake (buddy_shake; only the Tufty, with a
+# Multi-Sensor Stick). In the key and urgent, so the picture changes
+# within the settle delay on battery too.
+S_DIZZY = 10
+KEY_LEN = 11
+S_BATTERY = 11
+S_TOKENS = 12
 # The buddy character's state (MOODS), or None for no buddy. A
 # passenger, but it can't change on its own: it follows the kind, the
-# running count (in the counts line) and the verdict (in the title),
-# which are all in the key. See buddy_mood().
-S_MOOD = 12
+# running count (in the counts line), the verdict (in the title) and
+# S_DIZZY, which are all in the key. See buddy_mood().
+S_MOOD = 13
 
 # The buddy's states, as named in apps/claude_buddy/buddy_art/.
 MOOD_SLEEP = "sleep"
@@ -122,6 +126,7 @@ MOOD_IDLE = "idle"
 MOOD_BUSY = "busy"
 MOOD_ATTENTION = "attention"
 MOOD_CELEBRATE = "celebrate"
+MOOD_DIZZY = "dizzy"
 
 _TOOL_SUMMARY_KEYS = (
     "command",
@@ -244,8 +249,9 @@ def is_urgent(new, old):
     """True if moving from screen ``old`` to ``new`` should repaint soon.
 
     Urgent: first paint, header changes (name / connection status /
-    USB power plugged in or out), a change of screen kind, or any change
-    while something needs the user. Everything else is a status-only
+    USB power plugged in or out), the buddy going dizzy after a shake or
+    coming out of it, a change of screen kind, or any change while
+    something needs the user. Everything else is a status-only
     change that the app throttles to keep e-ink refreshes rare.
     """
     if old is None:
@@ -253,6 +259,8 @@ def is_urgent(new, old):
     if new[S_NAME] != old[S_NAME] or new[S_STATUS] != old[S_STATUS]:
         return True
     if new[S_ON_USB] != old[S_ON_USB]:
+        return True
+    if new[S_DIZZY] != old[S_DIZZY]:
         return True
     if new[S_KIND] != old[S_KIND] or new[S_ACTIONABLE] != old[S_ACTIONABLE]:
         return True
@@ -299,6 +307,9 @@ class BuddyModel:
         self.no_sessions_delay_ms = NO_SESSIONS_DELAY_MS
         # Today's tokens in full ("31,204") rather than rounded ("31k").
         self.exact_tokens = False
+        # The buddy is dizzy after a shake (buddy_shake). The app sets it
+        # every pass.
+        self.dizzy = False
 
         # Badge battery, set by the app via set_battery().
         self.battery_pct = None
@@ -697,7 +708,8 @@ class BuddyModel:
         """Everything the view needs, as a comparable tuple:
 
         (name, status, kind, emphasis, title, lines, actionable,
-         battery_low, doc, on_usb, battery_label, tokens_label, mood)
+         battery_low, doc, on_usb, dizzy, battery_label, tokens_label,
+         mood)
 
         lines is a tuple of (mode, text); emphasis is True when the
         screen needs the user; doc identifies the document for paging;
@@ -708,6 +720,7 @@ class BuddyModel:
         """
         base = self._screen(now_ms)
         kind = base[S_KIND]
+        mood = self.buddy_mood(kind)
         if kind in (KIND_PROMPT, KIND_ANSWERED) and self.prompt is not None:
             doc = self.prompt_doc()
         elif kind == KIND_STATUS:
@@ -720,9 +733,10 @@ class BuddyModel:
             self.battery_low,
             doc,
             self.on_usb,
+            mood == MOOD_DIZZY,  # not on the pairing screens: no buddy there
             self.battery_label(),
             self.tokens_label(),
-            self.buddy_mood(kind),
+            mood,
         )
 
     def buddy_mood(self, kind):
@@ -730,9 +744,12 @@ class BuddyModel:
         on the pairing screens). Only reads what the screen key already
         shows, so the buddy never causes a repaint of its own: the kind,
         whether anything is running (the counts line) and whether an
-        answered prompt was allowed (the title)."""
+        answered prompt was allowed (the title), and whether the buddy is
+        dizzy after a shake (S_DIZZY), over any other state."""
         if kind == KIND_PAIR:
             return None
+        if self.dizzy:
+            return MOOD_DIZZY
         if kind == KIND_NO_SESSIONS:
             return MOOD_SLEEP
         if kind in ATTENTION_KINDS:
@@ -745,7 +762,7 @@ class BuddyModel:
         return MOOD_IDLE
 
     def _screen(self, now_ms):
-        """The first KEY_LEN-3 fields of the screen tuple. Screens in
+        """The first KEY_LEN-4 fields of the screen tuple. Screens in
         priority order, first match wins:
 
         1. not connected: pairing instructions ("Pair with Claude", or

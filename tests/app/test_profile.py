@@ -69,6 +69,12 @@ class BuddyProfileTest(unittest.TestCase):
         self.assertIsNone(bp.BADGER.buddy)
         self.assertIsNotNone(bp.TUFTY.buddy)
 
+    def test_only_the_tufty_looks_for_a_shake(self):
+        # A shake only makes the buddy dizzy, so a badge without one
+        # never opens the Multi-Sensor Stick.
+        self.assertFalse(bp.BADGER.shake)
+        self.assertTrue(bp.TUFTY.shake)
+
     def test_tufty_buddy_matches_the_generated_pictures(self):
         buddy = bp.TUFTY.buddy
         self.assertEqual(buddy.size, make_buddy_art.BADGES["tufty"]["size"])

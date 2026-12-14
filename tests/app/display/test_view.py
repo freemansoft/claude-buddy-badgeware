@@ -153,7 +153,7 @@ def make_scr(kind="status", title="Allow Bash?", lines=(), actionable=False,
     if mood == "default":
         mood = None if kind == "pair" else "idle"
     return (name, status, kind, actionable, title, tuple(lines), actionable,
-            False, doc, battery == "USB", battery, tokens, mood)
+            False, doc, battery == "USB", mood == "dizzy", battery, tokens, mood)
 
 
 class ViewTest(unittest.TestCase):
