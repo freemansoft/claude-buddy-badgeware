@@ -74,6 +74,30 @@ class PainterTest(unittest.TestCase):
             self.tick(t)
         self.assertEqual(self.view.animate_calls, [])
 
+    def test_dizzy_on_battery_repaints_after_settle_and_animates(self):
+        # The Tufty on battery (e-ink timings): a shake repaints at once,
+        # not after the status throttle, and the dizzy buddy moves until
+        # it is over; then nothing animates again.
+        self.tick(0)
+        self.assertTrue(self.tick(SETTLE))
+        self.assertFalse(self.view.animating)
+        self.model.dizzy = True
+        self.assertFalse(self.tick(1000))  # settling
+        self.assertTrue(self.tick(1000 + SETTLE))  # long before INTERVAL
+        self.assertTrue(self.view.animating)
+        self.view.frame_due = True
+        presented = self.presented
+        self.assertFalse(self.tick(1400))
+        self.assertEqual(self.presented, presented + 1)  # a frame was shown
+        self.model.dizzy = False
+        self.tick(2000)
+        self.assertTrue(self.tick(2000 + SETTLE))
+        self.assertFalse(self.view.animating)
+        calls = len(self.view.animate_calls)
+        for t in range(2400, 6000, 100):
+            self.tick(t)
+        self.assertEqual(len(self.view.animate_calls), calls)
+
     def test_no_repaint_without_change(self):
         self.tick(0)
         self.tick(SETTLE)

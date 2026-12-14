@@ -21,8 +21,7 @@ animates them only on USB power (docs/buddies.md):
     attention  attention   wide eyes, "o" mouth, a "!" beside
     celebrate  heart       happy eyes, grin, hearts rising
     dizzy      dizzy       x eyes, wavy mouth, swaying, stars circling;
-                           nothing triggers it yet (no motion sensor),
-                           kept for an accelerometer demo
+                           after a shake, with the Multi-Sensor Stick
 
 A deny shows idle: a denied picture was tried and dropped, because the
 answered screen never lasts long enough to see it.

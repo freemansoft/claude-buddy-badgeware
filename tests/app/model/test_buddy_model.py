@@ -578,6 +578,34 @@ class BuddyMoodTest(unittest.TestCase):
         scr = self.screen(200)
         self.assertEqual((scr[bm.S_KIND], scr[bm.S_MOOD]), (bm.KIND_ANSWERED, bm.MOOD_IDLE))
 
+    def test_dizzy_over_any_state_but_not_while_unconnected(self):
+        m = self.model
+        m.dizzy = True
+        self.assertIsNone(self.mood(0))  # "Pair with Claude": no buddy
+        m.on_connect(0)
+        self.assertEqual(self.mood(0), bm.MOOD_DIZZY)
+        m.handle_line(heartbeat(waiting=1, prompt=PROMPT), 100)
+        self.assertEqual(self.mood(100), bm.MOOD_DIZZY)
+        m.dizzy = False
+        self.assertEqual(self.mood(100), bm.MOOD_ATTENTION)
+
+    def test_dizzy_is_in_the_key_and_urgent(self):
+        m = self.model
+        m.on_connect(0)
+        m.handle_line(heartbeat(running=1, msg="x"), 100)
+        before = self.screen(100)
+        m.dizzy = True
+        after = self.screen(100)
+        self.assertNotEqual(bm.screen_key(before), bm.screen_key(after))
+        self.assertTrue(bm.is_urgent(after, before))
+        self.assertTrue(bm.is_urgent(before, after))  # and coming out of it
+
+    def test_no_dizzy_key_on_the_pairing_screen(self):
+        # No buddy there, so a shake mustn't repaint it.
+        self.model.dizzy = True
+        scr = self.screen(0)
+        self.assertFalse(scr[bm.S_DIZZY])
+
     def test_mood_never_changes_without_the_key(self):
         m = self.model
         m.on_connect(0)
@@ -587,6 +615,8 @@ class BuddyMoodTest(unittest.TestCase):
         for i, msg in enumerate(steps):
             m.handle_line(msg, 100 * (i + 1))
             self.screen(100 * (i + 1))
+            m.dizzy = not m.dizzy  # a shake, or the end of one
+            self.screen(100 * (i + 1))
         for a, b in zip(self.screens, self.screens[1:], strict=False):
             if bm.screen_key(a) == bm.screen_key(b):
                 self.assertEqual(a[bm.S_MOOD], b[bm.S_MOOD], (a, b))
@@ -594,9 +624,9 @@ class BuddyMoodTest(unittest.TestCase):
     def test_every_mood_has_a_picture(self):
         import make_buddy_art
 
-        moods = {bm.MOOD_SLEEP, bm.MOOD_IDLE, bm.MOOD_BUSY, bm.MOOD_ATTENTION, bm.MOOD_CELEBRATE}
-        # Dizzy is drawn but nothing triggers it yet (no motion sensor).
-        self.assertEqual(set(make_buddy_art.STATES) - moods, {"dizzy"})
+        moods = {bm.MOOD_SLEEP, bm.MOOD_IDLE, bm.MOOD_BUSY, bm.MOOD_ATTENTION, bm.MOOD_CELEBRATE,
+                 bm.MOOD_DIZZY}
+        self.assertEqual(set(make_buddy_art.STATES), moods)
 
 
 class PassengerTest(unittest.TestCase):

@@ -18,6 +18,7 @@ has an e-ink panel.
 | **Display**         | E-ink: only while refreshing. LCD: always. | Badger: refresh only on a visible change (see [E-ink only](#e-ink-only-badger-2350)). Tufty: the Badger's timings and a dimmed backlight on battery (see [Tufty backlight](#tufty-backlight)). |
 | **Case lights**     | Only when lit                              | The repeating "Claude is waiting" blink runs on USB power only.                                                                                                                                |
 | **Battery ADC**     | Each sample                                | Sampled every 10 s, not on every status poll.                                                                                                                                                  |
+| **Shake sensor**    | Tufty with a Multi-Sensor Stick only       | On battery, read in full only while the badge moves; otherwise the chip watches at 26 Hz in low-power mode and the app reads its wake flag every 100 ms. The gyro is off.                      |
 | **Flash writes**    | Each settings save                         | Saved only when a value changes or an answer is recorded, never per heartbeat.                                                                                                                 |
 
 ## USB power vs battery
@@ -37,6 +38,7 @@ Most of the app behaves the same on both. These are the differences:
 | **Sleep**                                | Never                                                                                                         | Never (planned: sleep while disconnected; see [Planned](#planned-phase-3))                                       |
 | **Refresh policy**                       | Badger: e-ink timings, status at most every 5 s. Tufty: live (redraws on any change, exact token count)       | E-ink timings on both badges (urgent changes settle 300 ms, status at most every 10 s)                           |
 | **Tufty backlight**                      | Always bright (0.9)                                                                                           | Dims to 0.1 after 60 s idle (see [Tufty backlight](#tufty-backlight))                                            |
+| **Shake (Multi-Sensor Stick, Tufty)**    | Read every loop pass (104 Hz, high-performance)                                                               | Wake flag every 100 ms while still (26 Hz, low-power); read every pass only while moving                         |
 | **Loop rate, radio**                     | Same                                                                                                          | Same                                                                                                             |
 
 `Charging` changing to `Full` doesn't cause a repaint by itself. It
@@ -98,10 +100,19 @@ How much they save on the Tufty is unmeasured: the backlight is on and
 Badgeware sends a frame every loop either way, but each redraw also
 lays out the MonaSans text.
 
-The Tufty's buddy animates on USB power only. Each frame redraws just
-its 96 px square (about 0.75 ms) every 150–650 ms, and never the text;
-on battery it stays still, so battery life is unchanged (see
-[buddies.md](buddies.md#animation)).
+The Tufty's buddy animates on USB power. Each frame redraws just
+its 96 px square (about 0.75 ms) every 150–650 ms, and never the text.
+On battery it stays still, except while dizzy after a shake (3 s at
+most, with the Multi-Sensor Stick): a shake costs two repaints (going
+dizzy and coming out of it) and its frames, and wakes a dimmed
+backlight (see [buddies.md](buddies.md#shake)).
+
+The stick, when plugged in, adds an estimated 0.2–0.5 mA while read in
+full (the accelerometer at 104 Hz and up to ~50 reads a second). On
+battery that happens only while the badge moves; while it is still,
+the accelerometer runs at 26 Hz in low-power mode and the app reads
+one byte every 100 ms, which should cost much less. Estimates from the
+datasheet and the loop, not measured.
 
 ## Tufty backlight
 
