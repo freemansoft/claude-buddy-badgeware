@@ -14,8 +14,8 @@ pictures with the gallery tool on 2026-11-23, the app on 2026-11-24
 the Core2 Buddy's pixel-art blob, and it was animated; that was
 checked in the app on a Tufty the same day. On 2026-12-08 a shake
 started to make it dizzy, with the optional Multi-Sensor Stick (see
-[Shake](#shake)): tried on a Tufty on USB power that day, not yet on
-battery.
+[Shake](#shake)): tried on a Tufty on USB power that day, and on
+battery a few days later (before 2026-12-14).
 
 ## The character
 
@@ -288,7 +288,11 @@ own timing, which wasn't checked.
   went back to watching about 0.7 s after dizzy ended. Dizzy lasted
   0.7–2 s, ending when the badge was held still.
 
-Not yet tried: the app itself unplugged (the dizzy repaint, animation
-and backlight wake on battery), and the power it saves, which isn't
-measured. The host tests feed the rules made-up readings and a fake
-I2C bus.
+**Tried on a Tufty on battery, a few days later (before 2026-12-14):**
+the app itself, unplugged. A shake made the buddy dizzy and it
+animated, then it went back to its own state once the badge was held
+still. A shake also woke a dimmed backlight. No shake seemed to need
+an extra swing compared with USB.
+
+Not yet measured: the power the battery watching saves. The host
+tests feed the rules made-up readings and a fake I2C bus.

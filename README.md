@@ -229,9 +229,9 @@ text on screen doesn't change.
   battery can take one more swing.
 - The stick is optional and looked for when the app opens. Without
   it, or with it unplugged later, the app runs as before.
-- Tried on a Tufty on 2026-12-08: in the app on USB power, and the
-  battery watching in a test script. The app itself hasn't been tried
-  unplugged yet. See [docs/buddies.md](docs/buddies.md#shake).
+- Tried on a Tufty: in the app on USB power on 2026-12-08, and in the
+  app on battery a few days later. The power it saves isn't measured
+  yet. See [docs/buddies.md](docs/buddies.md#shake).
 
 ## Buttons
 
